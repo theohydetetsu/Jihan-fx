@@ -286,6 +286,24 @@ def main():
     print(f"Firebase sync status: {resp.status_code} | pairs: {len(pairs_data)} | FF API: {api_status}")
     resp.raise_for_status()
 
+    # Save/update monthly snapshot for month-over-month comparison (resets automatically on new YYYY-MM)
+    month_key = now_wib.strftime("%Y-%m")
+    monthly_url = f"https://portal-rt-05-default-rtdb.asia-southeast1.firebasedatabase.app/jgfx_v13/monthly_history/{month_key}.json"
+    total_macro = {
+        k: round((v["rate"] - 2.50) * 15) + cal_impact.get(k, 0)
+        for k, v in CENTRAL_BANK_RATES.items()
+    }
+    monthly_payload = {
+        "month": month_key,
+        "updatedWib": payload["updatedWib"],
+        "calImpact": cal_impact,
+        "totalMacro": total_macro,
+        "baseRates": payload["baseRates"],
+        "eventCount": len(events_log),
+    }
+    m_resp = requests.put(monthly_url, json=monthly_payload, timeout=20)
+    print(f"Monthly archive ({month_key}) status: {m_resp.status_code}")
+
 
 if __name__ == "__main__":
     main()
