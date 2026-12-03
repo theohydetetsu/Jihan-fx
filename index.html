@@ -401,6 +401,34 @@
           </div>
         </section>
 
+        <!-- Monthly Fundamental Score Comparison -->
+        <section id="monthlyCompareSection" class="bg-[#0d0d10]/90 border border-amber-500/25 rounded-xl overflow-hidden shadow-xl">
+          <div class="px-4 py-2.5 border-b border-gray-800/80 flex flex-wrap items-center justify-between gap-2">
+            <span class="font-oswald text-sm tracking-wider text-amber-300 uppercase">📅 KOMPARASI SKOR BULANAN</span>
+            <span class="text-[11px] text-gray-400">Otomatis reset tiap ganti bulan</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead class="bg-[#0b0b0e] text-gray-400 text-[10px] uppercase tracking-wider border-b border-gray-800">
+                <tr>
+                  <th class="py-2 px-3">BULAN</th>
+                  <th class="py-2 px-2">USD</th>
+                  <th class="py-2 px-2">EUR</th>
+                  <th class="py-2 px-2">GBP</th>
+                  <th class="py-2 px-2">JPY</th>
+                  <th class="py-2 px-2">AUD</th>
+                  <th class="py-2 px-2">CAD</th>
+                  <th class="py-2 px-2">CHF</th>
+                  <th class="py-2 px-2">NZD</th>
+                </tr>
+              </thead>
+              <tbody id="monthlyCompareBody" class="divide-y divide-gray-800/60">
+                <tr><td colspan="9" class="py-4 px-3 text-center text-gray-500">Arsip bulanan akan terisi otomatis saat sync_market.py berjalan.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
       </div>
     </main>
   </div>
@@ -623,6 +651,29 @@
             state.firebaseReady = false;
             setFirebaseBadge("RULES BLOCKED", "text-[#ff3366]");
           }
+        });
+
+        // Listen to Monthly History Comparison (jgfx_v13/monthly_history)
+        fbDb.ref("jgfx_v13/monthly_history").on("value", snap => {
+          const hist = snap.val();
+          const tbody = document.getElementById("monthlyCompareBody");
+          if (!tbody || !hist) return;
+          const months = Object.keys(hist).sort().reverse();
+          if (!months.length) return;
+          const currs = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"];
+          const fmtCell = val => {
+            const n = Number(val) || 0;
+            const cls = n > 15 ? "text-[#00ff88]" : (n < -15 ? "text-[#ff3366]" : "text-amber-300");
+            return `<td class="py-2 px-2 font-mono font-bold ${cls}">${n >= 0 ? "+" + n : n}</td>`;
+          };
+          tbody.innerHTML = months.map(m => {
+            const row = hist[m] || {};
+            const tm = row.totalMacro || {};
+            return `<tr class="hover:bg-white/5">
+              <td class="py-2 px-3 font-mono font-bold text-white whitespace-nowrap">${m}</td>
+              ${currs.map(c => fmtCell(tm[c])).join("")}
+            </tr>`;
+          }).join("");
         });
 
         // Listen to Real Market & FF Calendar data pushed by GitHub Actions
