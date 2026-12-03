@@ -529,6 +529,44 @@
       } catch (e) {}
     }
 
+    function applyCloudMarketSync(sync) {
+      state.hasRealCloudSync = true;
+      if (sync.calImpact) state.calImpact = sync.calImpact;
+      if (Array.isArray(sync.calendarEvents)) state.calendarEvents = sync.calendarEvents;
+      if (sync.baseRates) {
+        for (const [c, info] of Object.entries(sync.baseRates)) {
+          if (typeof info.baseScore === "number") DB_MACRO_BASE[c] = info.baseScore;
+          if (CENTRAL_BANK_META[c] && info.rate) CENTRAL_BANK_META[c].rate = `${Number(info.rate).toFixed(2)}%`;
+        }
+      }
+      state.apiStatus = sync.apiStatus === "OK" ? "FF LIVE (GHA)" : (sync.apiStatus || "GHA SYNC");
+      state.dataFeedSource = sync.dataFeedSource || "YFINANCE REAL";
+      state.lastRun = sync.updatedWib || getWIBParts().timeStr;
+
+      state.opData = sync.pairs.map(p => {
+        const meta = ROSTER.find(r => r.name === p.NAMA) || ROSTER[0];
+        const mapCandles = arr => (arr || []).map(c => ({
+          time: new Date(c.t || Date.now()),
+          Open: c.Open, High: c.High, Low: c.Low, Close: c.Close, Volume: c.Volume || 0
+        }));
+        const realCandles = p.candles ? {
+          "15m": mapCandles(p.candles["15m"]),
+          "1h": mapCandles(p.candles["1h"]),
+          "1d": mapCandles(p.candles["1d"])
+        } : null;
+        return {
+          ...p,
+          META: meta,
+          H1_CANDLES: (realCandles && realCandles["1h"].length) ? realCandles["1h"] : generateOHLCV(meta, p.HARGA_SCAN, 140, 60, 0),
+          REAL_CANDLES: realCandles
+        };
+      });
+
+      document.getElementById("awaitingView").classList.add("hidden");
+      document.getElementById("dashboardView").classList.remove("hidden");
+      recomputeAndRenderAll();
+    }
+
     function initFirebase() {
       try {
         if (typeof firebase === "undefined") {
@@ -591,41 +629,7 @@
         fbDb.ref("jgfx_v13/market_sync").on("value", snap => {
           const sync = snap.val();
           if (!sync || !Array.isArray(sync.pairs) || !sync.pairs.length) return;
-          state.hasRealCloudSync = true;
-          if (sync.calImpact) state.calImpact = sync.calImpact;
-          if (Array.isArray(sync.calendarEvents)) state.calendarEvents = sync.calendarEvents;
-          if (sync.baseRates) {
-            for (const [c, info] of Object.entries(sync.baseRates)) {
-              if (typeof info.baseScore === "number") DB_MACRO_BASE[c] = info.baseScore;
-              if (CENTRAL_BANK_META[c] && info.rate) CENTRAL_BANK_META[c].rate = `${Number(info.rate).toFixed(2)}%`;
-            }
-          }
-          state.apiStatus = sync.apiStatus === "OK" ? "FF LIVE (GHA)" : (sync.apiStatus || "GHA SYNC");
-          state.dataFeedSource = sync.dataFeedSource || "YFINANCE REAL";
-          state.lastRun = sync.updatedWib || getWIBParts().timeStr;
-
-          state.opData = sync.pairs.map(p => {
-            const meta = ROSTER.find(r => r.name === p.NAMA) || ROSTER[0];
-            const mapCandles = arr => (arr || []).map(c => ({
-              time: new Date(c.t || Date.now()),
-              Open: c.Open, High: c.High, Low: c.Low, Close: c.Close, Volume: c.Volume || 0
-            }));
-            const realCandles = p.candles ? {
-              "15m": mapCandles(p.candles["15m"]),
-              "1h": mapCandles(p.candles["1h"]),
-              "1d": mapCandles(p.candles["1d"])
-            } : null;
-            return {
-              ...p,
-              META: meta,
-              H1_CANDLES: (realCandles && realCandles["1h"].length) ? realCandles["1h"] : generateOHLCV(meta, p.HARGA_SCAN, 140, 60, 0),
-              REAL_CANDLES: realCandles
-            };
-          });
-
-          document.getElementById("awaitingView").classList.add("hidden");
-          document.getElementById("dashboardView").classList.remove("hidden");
-          recomputeAndRenderAll();
+          applyCloudMarketSync(sync);
           showToast("📡 Data REAL ForexFactory & yfinance tersinkron!", "success");
         });
       } catch (e) {
@@ -1407,9 +1411,10 @@
         ctx.fillText(p.toFixed(meta.dec), W - pad.right + 6, y + 3);
       }
 
-      // X-axis time labels
+      // X-axis time labels (responsive count so labels never overlap on mobile)
       ctx.textAlign = "center";
-      const stepLabel = Math.max(1, Math.floor(candles.length / 4));
+      const labelCount = W < 440 ? 3 : 4;
+      const stepLabel = Math.max(1, Math.floor(candles.length / labelCount));
       for (let i = 0; i < candles.length; i += stepLabel) {
         const d = candles[i].time;
         const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -1531,13 +1536,12 @@
       btn.disabled = true;
       label.textContent = "SCANNING ENGINE...";
 
-      if (state.hasRealCloudSync && fbDb) {
+      if (fbDb) {
         try {
           const snap = await fbDb.ref("jgfx_v13/market_sync").once("value");
           const sync = snap.val();
           if (sync && Array.isArray(sync.pairs) && sync.pairs.length) {
-            state.lastRun = sync.updatedWib || getWIBParts().timeStr;
-            recomputeAndRenderAll();
+            applyCloudMarketSync(sync);
             btn.disabled = false;
             label.textContent = "IGNITE GOD-MODE SCAN";
             if (state.autoSyncEnabled) {
@@ -1620,7 +1624,9 @@
       setInterval(renderClockAndSessions, 1000);
       initFirebase();
       if (state.autoSyncEnabled) {
-        runScan();
+        setTimeout(() => {
+          if (!state.hasRealCloudSync) runScan();
+        }, 1200);
         startAutoSyncTimer();
       }
 
