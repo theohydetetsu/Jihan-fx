@@ -56,6 +56,7 @@ def fetch_live_calendar():
     api_status = "API OFFLINE"
     urls = [
         "https://nfs.faireconomy.media/ff_calendar_thismonth.json",
+        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
         "https://nfs.gweb.io/analytics/calendar/this-month",
     ]
     headers = {
