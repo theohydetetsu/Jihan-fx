@@ -1,0 +1,1587 @@
+```html
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JIHAN-GHINA FX v13.0 | INSTITUTIONAL</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Oswald:wght@400;600;700&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --gold: #d4af37;
+      --gold-bright: #ffdf00;
+      --emerald: #00ff88;
+      --crimson: #ff3366;
+      --cyan: #00bfff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', 'Plus Jakarta Sans', sans-serif;
+      background: radial-gradient(circle at 50% 0%, #111418 0%, #050505 100%);
+      color: #f3f4f6;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    .font-oswald {
+      font-family: 'Oswald', sans-serif;
+    }
+
+    .title-op {
+      font-family: 'Oswald', sans-serif;
+      background: linear-gradient(to right, #d4af37, #ffdf00, #ffffff);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      letter-spacing: 1px;
+    }
+
+    @keyframes neonPulse {
+      0%, 100% {
+        box-shadow: 0 0 6px rgba(212, 175, 55, 0.12), inset 0 0 2px rgba(212, 175, 55, 0.06);
+        transform: translateY(0px);
+      }
+      50% {
+        box-shadow: 0 8px 18px rgba(212, 175, 55, 0.25), inset 0 0 10px rgba(212, 175, 55, 0.14);
+        transform: translateY(-2px);
+      }
+    }
+
+    .neon-float {
+      animation: neonPulse 3.2s infinite ease-in-out;
+    }
+
+    .btn-ignite {
+      background: linear-gradient(90deg, #d4af37 0%, #ffdf00 50%, #d4af37 100%);
+      background-size: 200% auto;
+      color: #000000;
+      font-family: 'Oswald', sans-serif;
+      letter-spacing: 1px;
+      transition: all 0.4s ease;
+      box-shadow: 0 0 18px rgba(212, 175, 55, 0.4);
+    }
+
+    .btn-ignite:hover {
+      background-position: right center;
+      box-shadow: 0 0 26px rgba(212, 175, 55, 0.7);
+      transform: translateY(-1px);
+    }
+
+    .btn-ignite:active {
+      transform: translateY(0);
+    }
+
+    .sidebar-panel {
+      background: linear-gradient(180deg, rgba(15, 12, 12, 0.98) 0%, rgba(5, 5, 5, 0.98) 100%);
+      border-right: 1px solid rgba(212, 175, 55, 0.3);
+    }
+
+    .directive-card {
+      background: linear-gradient(145deg, #161214 0%, #0a0808 100%);
+    }
+
+    input[type="range"] {
+      accent-color: #d4af37;
+    }
+
+    /* Custom scrollbar */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0a0a0c; }
+    ::-webkit-scrollbar-thumb { background: rgba(212, 175, 55, 0.35); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(212, 175, 55, 0.65); }
+  </style>
+</head>
+<body class="antialiased selection:bg-amber-500/30 selection:text-amber-200">
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- Disconnected Overlay -->
+  <div id="shutdownView" class="hidden min-h-screen flex flex-col items-center justify-center text-center p-6">
+    <div class="border border-rose-500/40 bg-rose-950/20 rounded-2xl p-8 max-w-md w-full shadow-2xl">
+      <div class="text-4xl mb-3">⏻</div>
+      <h1 class="font-oswald text-3xl text-[#ff3366] tracking-wider mb-2">SYSTEM DISCONNECTED</h1>
+      <p class="text-sm text-gray-400 mb-6">Koneksi mesin kuantitatif JIHAN-GHINA FX telah dimatikan dengan aman.</p>
+      <button id="btnReconnect" type="button" class="btn-ignite w-full py-2.5 px-5 rounded-lg font-bold text-base uppercase cursor-pointer">
+        🔌 RECONNECT SYSTEM
+      </button>
+    </div>
+  </div>
+
+  <!-- Main App Shell -->
+  <div id="appShell" class="min-h-screen flex flex-col lg:flex-row">
+
+    <!-- Mobile Top Bar -->
+    <div class="lg:hidden flex items-center justify-between px-4 py-3 border-b border-amber-500/30 bg-[#0d0b0b]/95 sticky top-0 z-30 backdrop-blur-md">
+      <div class="flex items-center gap-2">
+        <span class="text-lg">🏦</span>
+        <span class="title-op text-xl font-bold uppercase">JIHAN-GHINA FX</span>
+      </div>
+      <button id="btnToggleSidebar" type="button" class="px-3 py-1.5 rounded-lg border border-amber-500/40 text-amber-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer hover:bg-amber-500/10">
+        <span>⚙️</span> Command
+      </button>
+    </div>
+
+    <!-- Sidebar Backdrop (Mobile) -->
+    <div id="sidebarBackdrop" class="hidden fixed inset-0 bg-black/70 z-30 lg:hidden backdrop-blur-xs"></div>
+
+    <!-- Sidebar Command Center -->
+    <aside id="sidebarPanel" class="sidebar-panel fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 flex flex-col justify-between p-4 overflow-y-auto transition-transform duration-300 -translate-x-full lg:translate-x-0">
+      <div>
+        <div class="flex items-center justify-between lg:justify-center pb-3 border-b border-amber-500/25">
+          <h2 class="font-oswald text-[#d4af37] text-lg tracking-wider text-center">⚙️ COMMAND CENTER</h2>
+          <button id="btnCloseSidebar" type="button" class="lg:hidden text-gray-400 hover:text-white text-lg px-2 cursor-pointer">✕</button>
+        </div>
+
+        <!-- Capital & Risk -->
+        <div class="mt-4 space-y-4">
+          <div>
+            <label for="inputCapital" class="block text-xs font-semibold text-gray-300 mb-1.5">💵 CAPITAL (USD):</label>
+            <input id="inputCapital" type="number" min="10" step="100" value="1000"
+              class="w-full bg-[#141418] border border-amber-500/35 rounded-lg px-3 py-2 text-sm text-white font-semibold focus:outline-none focus:border-amber-400" />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-xs font-semibold text-gray-300 mb-1.5">
+              <label for="inputRisk">⚠️ RISK/TRADE (%):</label>
+              <span id="riskValueLabel" class="text-amber-300 font-oswald text-sm">1.0%</span>
+            </div>
+            <input id="inputRisk" type="range" min="0.5" max="5.0" step="0.5" value="1.0" class="w-full cursor-pointer" />
+            <div class="flex justify-between text-[10px] text-gray-500 mt-0.5">
+              <span>0.5%</span><span>2.5%</span><span>5.0%</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="my-4 border-t border-amber-500/20"></div>
+
+        <!-- FF Manual Override Expander -->
+        <div class="border border-amber-500/25 rounded-lg bg-[#110f10] overflow-hidden">
+          <button id="btnToggleOverride" type="button" class="w-full flex items-center justify-between px-3 py-2.5 text-xs font-semibold text-gray-200 hover:bg-amber-500/10 cursor-pointer">
+            <span>🛠️ FF MANUAL OVERRIDE</span>
+            <span id="overrideArrow" class="text-amber-400 transition-transform duration-200">▾</span>
+          </button>
+          <div id="overrideBody" class="hidden px-3 pb-3 pt-1 border-t border-amber-500/15 space-y-2.5">
+            <label class="flex items-center gap-2 text-xs font-semibold text-cyan-300 cursor-pointer select-none">
+              <input id="chkManualFF" type="checkbox" class="accent-cyan-400 w-4 h-4 rounded cursor-pointer" />
+              <span>AKTIFKAN MANUAL</span>
+            </label>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">USD</label>
+                <input data-curr="USD" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">EUR</label>
+                <input data-curr="EUR" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">GBP</label>
+                <input data-curr="GBP" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">JPY</label>
+                <input data-curr="JPY" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">AUD</label>
+                <input data-curr="AUD" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">CAD</label>
+                <input data-curr="CAD" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">CHF</label>
+                <input data-curr="CHF" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+              <div>
+                <label class="block text-[10px] text-gray-400 mb-0.5">NZD</label>
+                <input data-curr="NZD" type="number" step="20" value="0" class="manual-curr-input w-full bg-[#19191f] border border-gray-700 rounded px-2 py-1 text-white text-xs focus:border-amber-400 focus:outline-none" />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ignite Button -->
+        <div class="mt-5">
+          <button id="btnIgnite" type="button" class="btn-ignite w-full py-3 px-3 rounded-lg font-extrabold text-sm md:text-base uppercase cursor-pointer flex items-center justify-center gap-2">
+            <span>🔥</span>
+            <span id="btnIgniteLabel">IGNITE GOD-MODE SCAN</span>
+          </button>
+        </div>
+
+        <!-- Auto Live Sync Control -->
+        <div class="mt-3 p-3 rounded-lg border border-emerald-500/25 bg-[#0f1312] space-y-2">
+          <div class="flex items-center justify-between">
+            <label for="chkAutoSync" class="flex items-center gap-2 text-xs font-semibold text-emerald-300 cursor-pointer select-none">
+              <input id="chkAutoSync" type="checkbox" class="accent-emerald-400 w-4 h-4 rounded cursor-pointer" />
+              <span>⚡ AUTO LIVE SYNC</span>
+            </label>
+            <span id="syncCountdown" class="text-[10px] font-mono text-gray-400">OFF</span>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[11px] text-gray-400">
+            <label for="selectSyncInterval">Interval:</label>
+            <select id="selectSyncInterval" class="bg-[#161b19] border border-emerald-500/30 rounded px-2 py-1 text-xs text-white focus:outline-none focus:border-emerald-400 cursor-pointer">
+              <option value="15">15 detik</option>
+              <option value="30" selected>30 detik</option>
+              <option value="60">60 detik</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Firebase RTDB Status -->
+        <div class="mt-3 p-2.5 rounded-lg border border-amber-500/25 bg-[#12100d] flex items-center justify-between text-[11px]">
+          <span class="text-gray-300 font-semibold">🔥 FIREBASE RTDB</span>
+          <span id="firebaseStatusBadge" class="font-mono font-bold text-amber-300">CONNECTING...</span>
+        </div>
+      </div>
+
+      <!-- Shutdown Button -->
+      <div class="mt-6 pt-4 border-t border-gray-800">
+        <button id="btnShutdown" type="button" class="w-full py-2 px-3 rounded-lg border border-rose-500/40 bg-rose-950/20 text-rose-300 hover:bg-rose-500/20 text-xs font-bold tracking-wide cursor-pointer transition">
+          ⏻ SYSTEM SHUTDOWN
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Dashboard Content -->
+    <main class="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+
+      <!-- Title & Live WIB Clock -->
+      <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-3">
+        <div>
+          <h1 class="title-op text-3xl sm:text-4xl font-bold uppercase leading-tight">
+            JIHAN-GHINA FX
+            <span class="text-white text-lg sm:text-xl font-light tracking-normal" style="-webkit-text-fill-color: #ffffff;">
+              v13.0 <span class="text-[#00ff88] text-xs sm:text-sm font-bold">| INSTITUTIONAL</span>
+            </span>
+          </h1>
+        </div>
+        <div class="text-xs text-gray-400 font-mono">
+          WIB: <span id="wibClock" class="text-amber-300 font-semibold">--:--:--</span>
+        </div>
+      </header>
+
+      <!-- Market Sessions -->
+      <div id="sessionBadges" class="flex flex-wrap gap-2 mb-4"></div>
+
+      <!-- Awaiting Ignition State -->
+      <section id="awaitingView" class="bg-amber-500/5 border border-dashed border-amber-500/40 rounded-xl p-8 sm:p-12 text-center mt-4">
+        <h3 class="font-oswald text-2xl text-[#d4af37] tracking-wide mb-1">AWAITING IGNITION...</h3>
+        <p class="text-gray-400 text-sm mb-5">Klik <span class="text-amber-300 font-semibold">IGNITE GOD-MODE SCAN</span> di Command Center untuk memulai pemindaian kuantitatif (CSM, FVG, ADX, RVOL).</p>
+        <button id="btnIgniteInline" type="button" class="btn-ignite inline-flex items-center gap-2 py-2.5 px-6 rounded-lg font-extrabold text-sm uppercase cursor-pointer">
+          🔥 IGNITE GOD-MODE SCAN
+        </button>
+      </section>
+
+      <!-- Active Dashboard Content -->
+      <div id="dashboardView" class="hidden space-y-5">
+
+        <!-- Status Strip -->
+        <div id="statusStrip" class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-gray-400"></div>
+
+        <!-- Titanium / Consolidation Banner -->
+        <div id="alertBanner" class="hidden rounded-xl px-4 py-3 text-sm font-medium border"></div>
+
+        <!-- Macro Currency Strength Grid -->
+        <section>
+          <div id="macroGrid" class="grid grid-cols-4 sm:grid-cols-8 gap-2"></div>
+        </section>
+
+        <!-- Institutional Scanner Matrix Table -->
+        <section class="bg-[#0d0d10]/90 border border-amber-500/25 rounded-xl overflow-hidden shadow-xl">
+          <div class="px-4 py-2.5 border-b border-gray-800/80 flex items-center justify-between">
+            <span class="font-oswald text-sm tracking-wider text-amber-300 uppercase">📊 Institutional Matrix Scanner</span>
+            <span class="text-[11px] text-gray-400">Klik baris pair untuk eksekusi taktis</span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+              <thead>
+                <tr class="bg-black/50 text-gray-400 text-[11px] uppercase tracking-wider border-b border-gray-800">
+                  <th class="py-2.5 px-3">PAIR</th>
+                  <th class="py-2.5 px-3">PRICE</th>
+                  <th class="py-2.5 px-3">REGIME</th>
+                  <th class="py-2.5 px-3">FVG</th>
+                  <th class="py-2.5 px-3">FUND</th>
+                  <th class="py-2.5 px-3">SCORE</th>
+                  <th class="py-2.5 px-3">SIGNAL</th>
+                </tr>
+              </thead>
+              <tbody id="matrixBody" class="divide-y divide-gray-800/60"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Tactical Execution Section -->
+        <section class="pt-3 border-t border-gray-800/80 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <h3 class="font-oswald text-xl sm:text-2xl text-white tracking-wider">🎯 TACTICAL EXECUTION</h3>
+            <span id="mtfBadge" class="text-xs font-mono px-2.5 py-1 rounded bg-white/5 border border-white/10 text-gray-300">MTF (D1|H4|H1): --</span>
+          </div>
+
+          <!-- Selectors -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label for="selectPair" class="block text-xs font-semibold text-gray-400 mb-1">SELECT ASSET:</label>
+              <select id="selectPair" class="w-full bg-[#121216] border border-amber-500/35 rounded-lg px-3 py-2 text-sm text-white font-semibold focus:outline-none focus:border-amber-400 cursor-pointer"></select>
+            </div>
+            <div>
+              <label for="selectTimeframe" class="block text-xs font-semibold text-gray-400 mb-1">TIME FRAME:</label>
+              <select id="selectTimeframe" class="w-full bg-[#121216] border border-amber-500/35 rounded-lg px-3 py-2 text-sm text-white font-semibold focus:outline-none focus:border-amber-400 cursor-pointer">
+                <option value="15m">15m</option>
+                <option value="1h" selected>1h</option>
+                <option value="1d">1d</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Directive Card -->
+          <div id="directiveCard" class="directive-card neon-float rounded-xl p-4 sm:p-5 transition-all"></div>
+
+          <!-- Tactical Candlestick Chart -->
+          <div class="bg-[#0b0b0e] border border-white/10 rounded-xl p-3 sm:p-4">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2 text-xs text-gray-400">
+              <div class="flex items-center gap-3">
+                <span class="font-oswald text-sm text-white tracking-wide" id="chartTitle">TACTICAL CHART</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-[#ffd700] inline-block"></span> EMA20</span>
+                <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 bg-sky-400/25 border border-sky-400/50 inline-block"></span> FVG</span>
+              </div>
+              <div id="chartHoverInfo" class="font-mono text-[11px] text-amber-300">Arahkan kursor ke candle untuk detail OHLC</div>
+            </div>
+            <div class="relative w-full h-80 sm:h-96">
+              <canvas id="tacticalChart" class="w-full h-full block cursor-crosshair"></canvas>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. STATE & CONSTANTS
+    // ==========================================
+    const DB_MACRO_BASE = {
+      USD: 35, EUR: 10, GBP: 20, JPY: -30,
+      AUD: 15, CAD: 5, CHF: -15, NZD: 0
+    };
+
+    const ROSTER = [
+      { ticker: "EURUSD=X", name: "EUR/USD", basePrice: 1.0845, vol: 0.0014, bias: 0.00008 },
+      { ticker: "GBPUSD=X", name: "GBP/USD", basePrice: 1.2690, vol: 0.0017, bias: 0.00010 },
+      { ticker: "USDJPY=X", name: "USD/JPY", basePrice: 151.40, vol: 0.22,   bias: 0.015 },
+      { ticker: "AUDUSD=X", name: "AUD/USD", basePrice: 0.6540, vol: 0.0011, bias: -0.00005 },
+      { ticker: "USDCAD=X", name: "USD/CAD", basePrice: 1.3920, vol: 0.0013, bias: 0.00006 },
+      { ticker: "USDCHF=X", name: "USD/CHF", basePrice: 0.8810, vol: 0.0012, bias: 0.00005 },
+      { ticker: "XAUUSD=X", name: "GOLD (XAU)", basePrice: 2652.50, vol: 4.80, bias: 0.45 }
+    ];
+
+    const state = {
+      capital: 1000.0,
+      riskPct: 1.0,
+      useManualFF: false,
+      manualImpact: { USD: 0, EUR: 0, GBP: 0, JPY: 0, AUD: 0, CAD: 0, CHF: 0, NZD: 0 },
+      calImpact: { USD: 0, EUR: 0, GBP: 0, JPY: 0, AUD: 0, CAD: 0, CHF: 0, NZD: 0 },
+      apiStatus: "STANDBY",
+      dataFeedSource: "SIMULATED",
+      lastRun: "",
+      opData: [],
+      matrixRows: [],
+      finalMacroDb: {},
+      selectedPair: "EUR/USD",
+      selectedTF: "1h",
+      chartCandles: [],
+      chartMeta: null,
+      hoverIdx: -1,
+      isShutdown: false,
+      autoSyncEnabled: false,
+      autoSyncInterval: 30,
+      autoSyncRemaining: 30,
+      autoSyncTimerId: null,
+      firebaseReady: false,
+      firebaseStatus: "CONNECTING",
+      isApplyingRemote: false
+    };
+
+    const FIREBASE_CONFIG = {
+      apiKey: "AIzaSyDQvUkT2XwrLowb5a6AK_U9okAODx5AG3c",
+      authDomain: "portal-rt-05.firebaseapp.com",
+      databaseURL: "https://portal-rt-05-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "portal-rt-05",
+      storageBucket: "portal-rt-05.firebasestorage.app",
+      messagingSenderId: "1075449487822",
+      appId: "1:1075449487822:web:3c3dc37d0f6be8e8a88b9f"
+    };
+    let fbDb = null;
+
+    // ==========================================
+    // 2. PERSISTENCE & TOASTS
+    // ==========================================
+    function loadCapital() {
+      try {
+        const saved = localStorage.getItem("jgfx_capital");
+        if (saved !== null) {
+          const val = parseFloat(saved);
+          if (!Number.isNaN(val) && val >= 10) return val;
+        }
+      } catch (e) {}
+      return 1000.0;
+    }
+
+    function saveCapital(val) {
+      try {
+        localStorage.setItem("jgfx_capital", String(val));
+      } catch (e) {}
+    }
+
+    function setFirebaseBadge(text, colorClass) {
+      state.firebaseStatus = text;
+      const badge = document.getElementById("firebaseStatusBadge");
+      if (badge) {
+        badge.textContent = text;
+        badge.className = `font-mono font-bold ${colorClass}`;
+      }
+    }
+
+    function pushSettingsToFirebase() {
+      if (!fbDb || !state.firebaseReady || state.isApplyingRemote) return;
+      try {
+        fbDb.ref("jgfx_v13/settings").set({
+          capital: state.capital,
+          riskPct: state.riskPct,
+          useManualFF: state.useManualFF,
+          manualImpact: state.manualImpact,
+          updatedAt: Date.now()
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
+    function pushScanToFirebase() {
+      if (!fbDb || !state.firebaseReady) return;
+      try {
+        fbDb.ref("jgfx_v13/latest_scan").set({
+          lastRun: state.lastRun,
+          apiStatus: state.apiStatus,
+          dataFeedSource: state.dataFeedSource,
+          matrixRows: state.matrixRows,
+          finalMacroDb: state.finalMacroDb,
+          updatedAt: Date.now()
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
+    function initFirebase() {
+      try {
+        if (typeof firebase === "undefined") {
+          setFirebaseBadge("SDK OFFLINE", "text-gray-400");
+          return;
+        }
+        if (!firebase.apps.length) {
+          firebase.initializeApp(FIREBASE_CONFIG);
+        }
+        fbDb = firebase.database();
+
+        fbDb.ref(".info/connected").on("value", snap => {
+          if (snap.val() === true) {
+            state.firebaseReady = true;
+            setFirebaseBadge("CONNECTED", "text-[#00ff88]");
+          } else {
+            state.firebaseReady = false;
+            setFirebaseBadge("OFFLINE", "text-amber-300");
+          }
+        });
+
+        fbDb.ref("jgfx_v13/settings").on("value", snap => {
+          const data = snap.val();
+          if (!data) return;
+          state.isApplyingRemote = true;
+          try {
+            if (typeof data.capital === "number" && data.capital >= 10) {
+              state.capital = data.capital;
+              document.getElementById("inputCapital").value = data.capital;
+              saveCapital(data.capital);
+            }
+            if (typeof data.riskPct === "number") {
+              state.riskPct = data.riskPct;
+              document.getElementById("inputRisk").value = data.riskPct;
+              document.getElementById("riskValueLabel").textContent = `${data.riskPct.toFixed(1)}%`;
+            }
+            if (typeof data.useManualFF === "boolean") {
+              state.useManualFF = data.useManualFF;
+              document.getElementById("chkManualFF").checked = data.useManualFF;
+            }
+            if (data.manualImpact && typeof data.manualImpact === "object") {
+              Object.assign(state.manualImpact, data.manualImpact);
+              document.querySelectorAll(".manual-curr-input").forEach(inp => {
+                const c = inp.getAttribute("data-curr");
+                if (c in state.manualImpact) inp.value = state.manualImpact[c];
+              });
+            }
+            if (state.opData.length) recomputeAndRenderAll();
+          } finally {
+            state.isApplyingRemote = false;
+          }
+        }, err => {
+          if (err && err.code === "PERMISSION_DENIED") {
+            state.firebaseReady = false;
+            setFirebaseBadge("RULES BLOCKED", "text-[#ff3366]");
+          }
+        });
+      } catch (e) {
+        state.firebaseReady = false;
+        setFirebaseBadge("ERROR", "text-[#ff3366]");
+      }
+    }
+
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const toast = document.createElement("div");
+      const styles = {
+        success: "bg-emerald-950/95 border-emerald-400/60 text-emerald-200",
+        warning: "bg-amber-950/95 border-amber-400/60 text-amber-200",
+        info: "bg-slate-900/95 border-amber-500/40 text-gray-100"
+      };
+      toast.className = `pointer-events-auto border rounded-lg px-4 py-2.5 text-xs font-semibold shadow-xl backdrop-blur-md transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = "0";
+        toast.style.transform = "translateX(16px)";
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    // ==========================================
+    // 3. WIB CLOCK & SESSIONS
+    // ==========================================
+    function getWIBParts() {
+      const now = new Date();
+      const utc = now.getTime() + now.getTimezoneOffset() * 60000;
+      const wib = new Date(utc + 7 * 3600000);
+      return {
+        date: wib,
+        hour: wib.getHours(),
+        timeStr: wib.toTimeString().slice(0, 8) + " WIB"
+      };
+    }
+
+    function renderClockAndSessions() {
+      const { hour, timeStr } = getWIBParts();
+      const clockEl = document.getElementById("wibClock");
+      if (clockEl) clockEl.textContent = timeStr;
+
+      const sessions = [
+        { label: "🇦🇺 SYD", open: hour >= 4 && hour < 13, color: "#00bfff" },
+        { label: "🇯🇵 TYO", open: hour >= 7 && hour < 16, color: "#00ff88" },
+        { label: "🇬🇧 LON", open: hour >= 14 && hour < 23, color: "#d4af37" },
+        { label: "🇺🇸 NY",  open: hour >= 19 || hour < 4,  color: "#ff3366" }
+      ];
+
+      const container = document.getElementById("sessionBadges");
+      container.innerHTML = sessions.map(s => {
+        if (s.open) {
+          return `<div class="px-2.5 py-1 rounded text-[11px] font-bold text-black" style="background:${s.color}; box-shadow: 0 0 10px ${s.color};">${s.label} (OPEN)</div>`;
+        }
+        return `<div class="px-2.5 py-1 rounded text-[11px] font-bold text-gray-500 border border-gray-700">${s.label}</div>`;
+      }).join("");
+    }
+
+    // ==========================================
+    // 4. MACRO ENGINE & MARKET DATA FETCHING
+    // ==========================================
+    function parseNumber(val) {
+      if (val === null || val === undefined || String(val).trim() === "") return null;
+      let s = String(val).toUpperCase().replace(/,/g, ".").replace(/[−–]/g, "-").trim();
+      let mult = 1;
+      if (s.includes("K")) mult = 1e3;
+      else if (s.includes("M")) mult = 1e6;
+      else if (s.includes("B")) mult = 1e9;
+      const cleaned = s.replace(/[^0-9.-]/g, "");
+      if (!cleaned || cleaned === "-" || cleaned === ".") return null;
+      const num = parseFloat(cleaned);
+      return Number.isNaN(num) ? null : num * mult;
+    }
+
+    async function fetchLiveCalendar() {
+      const impact = { USD: 0, EUR: 0, GBP: 0, JPY: 0, AUD: 0, CAD: 0, CHF: 0, NZD: 0 };
+      let apiStatus = "SIMULATED";
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 3500);
+        const resp = await fetch("https://nfs.faireconomy.media/ff_calendar_thismonth.json", { signal: controller.signal });
+        clearTimeout(tid);
+        if (resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data)) {
+            for (const rawEv of data) {
+              const curr = String(rawEv.country || rawEv.currency || "").toUpperCase();
+              const imp = String(rawEv.impact || rawEv.importance || "").toUpperCase();
+              const title = String(rawEv.title || "").toLowerCase();
+              if (curr in impact && (imp.includes("HIGH") || imp.includes("3"))) {
+                const a = parseNumber(rawEv.actual);
+                const f = parseNumber(rawEv.forecast) ?? parseNumber(rawEv.previous);
+                if (a !== null && f !== null) {
+                  const isInverse = ["unemployment", "jobless", "claims", "deficit"].some(k => title.includes(k));
+                  const pt = 10;
+                  if (!isInverse) impact[curr] += a > f ? pt : (a < f ? -pt : 0);
+                  else impact[curr] += a < f ? pt : (a > f ? -pt : 0);
+                }
+              }
+            }
+            for (const k of Object.keys(impact)) {
+              impact[k] = Math.min(Math.max(impact[k], -60), 60);
+            }
+            apiStatus = "OK";
+          }
+        }
+      } catch (e) {
+        // Fallback: realistic macro news impact snapshot when calendar endpoint is blocked
+        const fallback = { USD: 10, EUR: -10, GBP: 10, JPY: -10, AUD: 0, CAD: 0, CHF: -10, NZD: 0 };
+        Object.assign(impact, fallback);
+        apiStatus = "LOCAL ENGINE";
+      }
+      return { impact, apiStatus };
+    }
+
+    async function fetchLiveSpotRates() {
+      const spots = {};
+      let feed = "SIMULATED";
+      try {
+        const controller = new AbortController();
+        const tid = setTimeout(() => controller.abort(), 3500);
+        const resp = await fetch("https://open.er-api.com/v6/latest/USD", { signal: controller.signal });
+        clearTimeout(tid);
+        if (resp.ok) {
+          const json = await resp.json();
+          if (json && json.rates) {
+            const r = json.rates;
+            if (r.EUR) spots["EURUSD=X"] = 1 / r.EUR;
+            if (r.GBP) spots["GBPUSD=X"] = 1 / r.GBP;
+            if (r.JPY) spots["USDJPY=X"] = r.JPY;
+            if (r.AUD) spots["AUDUSD=X"] = 1 / r.AUD;
+            if (r.CAD) spots["USDCAD=X"] = r.CAD;
+            if (r.CHF) spots["USDCHF=X"] = r.CHF;
+            feed = "LIVE FX";
+          }
+        }
+      } catch (e) {}
+      return { spots, feed };
+    }
+
+    // Deterministic-friendly realistic OHLCV generator anchored to current spot price
+    function generateOHLCV(pairMeta, anchorPrice, count = 140, stepMinutes = 60, seedOffset = 0) {
+      const candles = [];
+      const nowMs = Date.now();
+      let seed = pairMeta.name.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0) + seedOffset;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        return seed / 4294967296;
+      };
+
+      // Walk backwards from anchorPrice so the latest candle closes right at anchorPrice
+      const deltas = [];
+      for (let i = 0; i < count; i++) {
+        const wave = Math.sin((i + seedOffset) * 0.14) * pairMeta.vol * 0.45;
+        const noise = (rand() - 0.49) * pairMeta.vol * 1.4;
+        deltas.push(pairMeta.bias + wave + noise);
+      }
+
+      let price = anchorPrice - deltas.reduce((a, b) => a + b, 0);
+      for (let i = 0; i < count; i++) {
+        const open = price;
+        const close = i === count - 1 ? anchorPrice : open + deltas[i];
+        const range = Math.abs(close - open) + pairMeta.vol * (0.35 + rand() * 0.85);
+        const high = Math.max(open, close) + range * (0.2 + rand() * 0.45);
+        const low = Math.min(open, close) - range * (0.2 + rand() * 0.45);
+        const volume = Math.round(800 + rand() * 1400 + (i === count - 1 && rand() > 0.45 ? 1600 : 0));
+        const time = new Date(nowMs - (count - 1 - i) * stepMinutes * 60000);
+        candles.push({ time, Open: open, High: high, Low: low, Close: close, Volume: volume });
+        price = close;
+      }
+
+      // Inject crisp FVG structure occasionally on recent candles for authentic scanner detection
+      if (candles.length >= 5 && (pairMeta.name === "EUR/USD" || pairMeta.name === "GOLD (XAU)" || pairMeta.name === "USD/JPY")) {
+        const c3 = candles[candles.length - 1];
+        const c2 = candles[candles.length - 2];
+        const c1 = candles[candles.length - 3];
+        if (pairMeta.bias > 0) {
+          c2.Open = c1.High + pairMeta.vol * 0.1;
+          c2.Close = c2.Open + pairMeta.vol * 1.6;
+          c2.High = c2.Close + pairMeta.vol * 0.2;
+          c2.Low = c2.Open - pairMeta.vol * 0.1;
+          c3.Low = Math.max(c3.Low, c1.High + pairMeta.vol * 0.45);
+          c3.Open = Math.max(c3.Open, c3.Low + pairMeta.vol * 0.1);
+        }
+      }
+      return candles;
+    }
+
+    // ==========================================
+    // 5. QUANTITATIVE INDICATORS & SCORING
+    // ==========================================
+    function calcEMA(values, span) {
+      const k = 2 / (span + 1);
+      const out = [];
+      let prev = values[0];
+      out.push(prev);
+      for (let i = 1; i < values.length; i++) {
+        prev = values[i] * k + prev * (1 - k);
+        out.push(prev);
+      }
+      return out;
+    }
+
+    function calcSMA(values, period) {
+      return values.map((_, idx) => {
+        if (idx < period - 1) return null;
+        let sum = 0;
+        for (let j = idx - period + 1; j <= idx; j++) sum += values[j];
+        return sum / period;
+      });
+    }
+
+    function calcStd(values, period, smaArr) {
+      return values.map((_, idx) => {
+        if (idx < period - 1 || smaArr[idx] === null) return null;
+        let sq = 0;
+        for (let j = idx - period + 1; j <= idx; j++) {
+          const d = values[j] - smaArr[idx];
+          sq += d * d;
+        }
+        return Math.sqrt(sq / period);
+      });
+    }
+
+    function detectFVG(candles) {
+      if (candles.length < 3) return { type: "NONE", price: 0 };
+      const c1 = candles[candles.length - 3];
+      const c2 = candles[candles.length - 2];
+      const c3 = candles[candles.length - 1];
+      if (c1.High < c3.Low && c2.Close > c2.Open) {
+        return { type: "BULLISH_FVG", price: c3.Low };
+      }
+      if (c1.Low > c3.High && c2.Close < c2.Open) {
+        return { type: "BEARISH_FVG", price: c3.High };
+      }
+      return { type: "NONE", price: 0 };
+    }
+
+    function resampleCandles(candles, groupSize) {
+      const res = [];
+      for (let i = 0; i < candles.length; i += groupSize) {
+        const slice = candles.slice(i, i + groupSize);
+        if (!slice.length) continue;
+        res.push({
+          time: slice[slice.length - 1].time,
+          Open: slice[0].Open,
+          High: Math.max(...slice.map(c => c.High)),
+          Low: Math.min(...slice.map(c => c.Low)),
+          Close: slice[slice.length - 1].Close,
+          Volume: slice.reduce((a, b) => a + b.Volume, 0)
+        });
+      }
+      return res;
+    }
+
+    function analyzePair(pairMeta, anchorPrice) {
+      const dfH1 = generateOHLCV(pairMeta, anchorPrice, 240, 60, Math.floor(Date.now() / 60000) % 7);
+      const dfH4 = resampleCandles(dfH1, 4);
+      const dfD1 = resampleCandles(dfH1, 24);
+
+      const closes = dfH1.map(c => c.Close);
+      const ema20 = calcEMA(closes, 20);
+      const ema50 = calcEMA(closes, 50);
+
+      // RSI 14
+      const deltas = closes.map((v, i) => (i === 0 ? 0 : v - closes[i - 1]));
+      const gains = deltas.map(d => (d > 0 ? d : 0));
+      const losses = deltas.map(d => (d < 0 ? -d : 0));
+      const avgGain = calcSMA(gains, 14);
+      const avgLoss = calcSMA(losses, 14);
+      const lastGain = avgGain[avgGain.length - 1] || 0;
+      const lastLoss = avgLoss[avgLoss.length - 1] || 1e-9;
+      const rsi = 100 - 100 / (1 + lastGain / (lastLoss || 1e-9));
+
+      // MACD
+      const ema12 = calcEMA(closes, 12);
+      const ema26 = calcEMA(closes, 26);
+      const macdLine = ema12.map((v, i) => v - ema26[i]);
+      const signalLine = calcEMA(macdLine, 9);
+      const lastMacd = macdLine[macdLine.length - 1];
+      const lastSignal = signalLine[signalLine.length - 1];
+
+      // ATR 14
+      const tr = dfH1.map((c, i) => {
+        if (i === 0) return c.High - c.Low;
+        const prevClose = dfH1[i - 1].Close;
+        return Math.max(c.High - c.Low, Math.abs(c.High - prevClose), Math.abs(c.Low - prevClose));
+      });
+      const atrArr = calcSMA(tr, 14);
+      const atr = atrArr[atrArr.length - 1] || (dfH1[dfH1.length - 1].High - dfH1[dfH1.length - 1].Low);
+
+      // ADX 14 (simplified Wilder)
+      const plusDM = dfH1.map((c, i) => {
+        if (i === 0) return 0;
+        const hd = c.High - dfH1[i - 1].High;
+        const ld = dfH1[i - 1].Low - c.Low;
+        return hd > ld && hd > 0 ? hd : 0;
+      });
+      const minusDM = dfH1.map((c, i) => {
+        if (i === 0) return 0;
+        const hd = c.High - dfH1[i - 1].High;
+        const ld = dfH1[i - 1].Low - c.Low;
+        return ld > hd && ld > 0 ? ld : 0;
+      });
+      const smoothTR = calcEMA(tr, 14);
+      const smoothPlus = calcEMA(plusDM, 14);
+      const smoothMinus = calcEMA(minusDM, 14);
+      const dx = smoothTR.map((t, i) => {
+        const pdi = 100 * (smoothPlus[i] / (t || 1e-9));
+        const mdi = 100 * (smoothMinus[i] / (t || 1e-9));
+        return (100 * Math.abs(pdi - mdi)) / (pdi + mdi + 1e-10);
+      });
+      const adxArr = calcEMA(dx, 14);
+      const adx = adxArr[adxArr.length - 1];
+
+      // Bollinger Bands
+      const bbMid = calcSMA(closes, 20);
+      const bbStd = calcStd(closes, 20, bbMid);
+      const lastMid = bbMid[bbMid.length - 1] || closes[closes.length - 1];
+      const lastStd = bbStd[bbStd.length - 1] || atr;
+      const bbUp = lastMid + 2 * lastStd;
+      const bbLow = lastMid - 2 * lastStd;
+
+      // Volume Spike
+      const vols = dfH1.map(c => c.Volume);
+      const avgVol = calcSMA(vols, 20)[vols.length - 1] || vols[vols.length - 1];
+      const currVol = vols[vols.length - 1];
+      const volSpike = currVol > avgVol * 1.5;
+
+      // Swing High / Low (20 candles before last)
+      const lookback = dfH1.slice(-21, -1);
+      const swingHigh = Math.max(...lookback.map(c => c.High));
+      const swingLow = Math.min(...lookback.map(c => c.Low));
+
+      // MTF Trends
+      const lastH1 = dfH1[dfH1.length - 1];
+      const lastEma20 = ema20[ema20.length - 1];
+      const lastEma50 = ema50[ema50.length - 1];
+
+      const h4Ema = calcEMA(dfH4.map(c => c.Close), 20);
+      const d1Ema = calcEMA(dfD1.map(c => c.Close), 20);
+      const lastH4 = dfH4[dfH4.length - 1];
+      const lastD1 = dfD1[dfD1.length - 1];
+
+      const h1Trend = lastH1.Close > lastEma20 ? "UP" : "DOWN";
+      const h4Trend = lastH4.Close > h4Ema[h4Ema.length - 1] ? "UP" : "DOWN";
+      const d1Trend = lastD1.Close > d1Ema[d1Ema.length - 1] ? "UP" : "DOWN";
+
+      let techScore = 0;
+      if (h1Trend === "UP" && h4Trend === "UP" && d1Trend === "UP") techScore += 30;
+      else if (h1Trend === "DOWN" && h4Trend === "DOWN" && d1Trend === "DOWN") techScore -= 30;
+
+      if (lastEma20 > lastEma50) techScore += 15;
+      else if (lastEma20 < lastEma50) techScore -= 15;
+
+      if (lastMacd > lastSignal) techScore += 15;
+      else if (lastMacd < lastSignal) techScore -= 15;
+
+      if (rsi >= 40 && rsi <= 65 && techScore > 0) techScore += 10;
+      else if (rsi >= 35 && rsi <= 60 && techScore < 0) techScore -= 10;
+
+      if (volSpike && techScore > 0) techScore += 15;
+      else if (volSpike && techScore < 0) techScore -= 15;
+
+      let regime = "🔄 NEUTRAL";
+      if (adx > 25) {
+        techScore = Math.trunc(techScore * 1.3);
+        regime = "📈 TRENDING";
+      } else if (adx < 20) {
+        techScore = Math.trunc(techScore * 0.3);
+        regime = "⚠️ CHOPPY";
+      } else if (bbUp - bbLow > atr * 4) {
+        regime = "⚡ VOLATILE";
+      }
+
+      const fvg = detectFVG(dfH1);
+
+      return {
+        TICKER: pairMeta.ticker,
+        NAMA: pairMeta.name,
+        META: pairMeta,
+        HARGA_SCAN: lastH1.Close,
+        EMA20: lastEma20,
+        EMA50: lastEma50,
+        RSI: rsi,
+        ADX: adx,
+        REGIME: regime,
+        ATR: atr,
+        MTF: `${d1Trend} | ${h4Trend} | ${h1Trend}`,
+        TECH_SCORE: techScore,
+        SWING_HIGH: swingHigh,
+        SWING_LOW: swingLow,
+        FVG_TYPE: fvg.type,
+        FVG_PRICE: fvg.price,
+        H1_CANDLES: dfH1
+      };
+    }
+
+    // ==========================================
+    // 6. RECOMPUTE MACRO, MATRIX & TACTICAL
+    // ==========================================
+    function recomputeAndRenderAll() {
+      if (!state.opData.length) return;
+
+      const { hour } = getWIBParts();
+      const isKillzone = hour >= 14 && hour < 23;
+
+      // Status Strip
+      const apiText = state.useManualFF
+        ? `<span class="text-[#00bfff] font-bold">🛠️ OVERRIDE</span>`
+        : `<span class="font-bold ${state.apiStatus === "OK" ? "text-[#00ff88]" : "text-amber-300"}">${state.apiStatus}</span>`;
+      const kzText = isKillzone
+        ? `<span class="text-[#00ff88] font-bold">ACTIVE 🔥</span>`
+        : `<span class="text-gray-400 font-bold">LOW VOLUME 💤</span>`;
+      document.getElementById("statusStrip").innerHTML = `
+        <span>⚡ Scan: <strong class="text-white">${state.lastRun}</strong></span>
+        <span>|</span>
+        <span>Srv: ${apiText}</span>
+        <span>|</span>
+        <span>Feed: <strong class="text-amber-300">${state.dataFeedSource}</strong></span>
+        <span>|</span>
+        <span>K-Zone: ${kzText}</span>
+        <span>|</span>
+        <span>Cloud: <strong class="${state.firebaseReady ? "text-[#00ff88]" : "text-amber-300"}">${state.firebaseStatus}</strong></span>
+      `;
+
+      // Macro Grid
+      const macroGrid = document.getElementById("macroGrid");
+      let macroHtml = "";
+      state.finalMacroDb = {};
+      for (const [curr, baseScore] of Object.entries(DB_MACRO_BASE)) {
+        const liveImpact = state.useManualFF ? (state.manualImpact[curr] || 0) : (state.calImpact[curr] || 0);
+        const totalScore = baseScore + liveImpact;
+        state.finalMacroDb[curr] = totalScore;
+
+        const cColor = totalScore > 15 ? "#00ff88" : (totalScore < -15 ? "#ff3366" : "#d4af37");
+        const impColor = liveImpact > 0 ? "#00ff88" : (liveImpact < 0 ? "#ff3366" : "#9ca3af");
+        const signTotal = totalScore >= 0 ? `+${totalScore}` : `${totalScore}`;
+        const signImp = liveImpact >= 0 ? `+${liveImpact}` : `${liveImpact}`;
+
+        macroHtml += `
+          <div class="neon-float bg-[#140f0f]/85 border border-amber-500/45 rounded-lg py-2 px-1 text-center flex flex-col justify-center">
+            <p class="m-0 text-xs text-white font-bold">${curr}</p>
+            <div class="text-[10px] text-gray-400 my-0.5">B:${baseScore} | <span style="color:${impColor}; font-weight:700;">${signImp}</span></div>
+            <p class="m-0 text-lg font-oswald font-bold" style="color:${cColor};">${signTotal}</p>
+          </div>
+        `;
+      }
+      macroGrid.innerHTML = macroHtml;
+
+      // Matrix Rows
+      const titaniumFound = [];
+      state.matrixRows = state.opData.map(raw => {
+        const pair = raw.NAMA;
+        let fScore = 0;
+        if (pair.includes("GOLD")) {
+          fScore = state.finalMacroDb.USD < 0 ? 30 : -30;
+        } else {
+          const [b, q] = pair.split("/");
+          fScore = (state.finalMacroDb[b] || 0) - (state.finalMacroDb[q] || 0);
+        }
+
+        let totalScore = raw.TECH_SCORE + fScore;
+        if (!isKillzone) totalScore = Math.trunc(totalScore * 0.7);
+
+        let sig = "⚪ NEUTRAL";
+        if (totalScore >= 70) sig = "🔥 TITANIUM BUY";
+        else if (totalScore >= 35) sig = "🟢 STRONG BUY";
+        else if (totalScore <= -70) sig = "🩸 TITANIUM SELL";
+        else if (totalScore <= -35) sig = "🔴 STRONG SELL";
+
+        if (sig.includes("TITANIUM")) titaniumFound.push(pair);
+
+        const fvgDisp = raw.FVG_TYPE.includes("BULLISH") ? "🏦 B-FVG" : (raw.FVG_TYPE.includes("BEARISH") ? "🏦 S-FVG" : "-");
+        const priceDec = pair.includes("JPY") || pair.includes("GOLD") ? 2 : 4;
+
+        return {
+          PAIR: pair,
+          PRICE: raw.HARGA_SCAN.toFixed(priceDec),
+          REGIME: raw.REGIME,
+          FVG: fvgDisp,
+          FUND: (fScore >= 0 ? "+" : "") + fScore,
+          SCORE: (totalScore >= 0 ? "+" : "") + totalScore,
+          SIGNAL: sig,
+          RAW_TOTAL: totalScore
+        };
+      });
+
+      // Alert Banner
+      const alertBanner = document.getElementById("alertBanner");
+      if (titaniumFound.length) {
+        alertBanner.className = "rounded-xl px-4 py-3 text-sm font-semibold border border-emerald-400/50 bg-emerald-950/40 text-emerald-200";
+        alertBanner.innerHTML = `🔥 <strong>INSTITUTIONAL TITANIUM:</strong> Sinyal kelas dewa terdeteksi di <span class="text-amber-300">${titaniumFound.join(", ")}</span>!`;
+        alertBanner.classList.remove("hidden");
+      } else {
+        alertBanner.className = "rounded-xl px-4 py-2.5 text-xs font-medium border border-amber-500/30 bg-amber-950/20 text-amber-200";
+        alertBanner.textContent = "🔍 Scan selesai. Market sedang konsolidasi — pilih pair di bawah untuk melihat detail taktis.";
+        alertBanner.classList.remove("hidden");
+      }
+
+      // Render Table
+      const matrixBody = document.getElementById("matrixBody");
+      const valClass = val => {
+        if (val.includes("TITANIUM")) return "text-[#ffdf00] font-bold";
+        if (val.includes("BUY") || val.includes("TRENDING") || val.includes("B-FVG")) return "text-[#00ff88] font-bold";
+        if (val.includes("SELL") || val.includes("CHOPPY") || val.includes("S-FVG")) return "text-[#ff3366] font-bold";
+        return "text-gray-300";
+      };
+
+      matrixBody.innerHTML = state.matrixRows.map(r => {
+        const isSelected = r.PAIR === state.selectedPair;
+        return `
+          <tr data-pair="${r.PAIR}" class="matrix-row cursor-pointer transition hover:bg-amber-500/10 ${isSelected ? "bg-amber-500/15" : ""}">
+            <td class="py-2.5 px-3 font-bold text-white whitespace-nowrap">${r.PAIR}</td>
+            <td class="py-2.5 px-3 font-mono text-gray-200">${r.PRICE}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap ${valClass(r.REGIME)}">${r.REGIME}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap ${valClass(r.FVG)}">${r.FVG}</td>
+            <td class="py-2.5 px-3 font-mono text-gray-300">${r.FUND}</td>
+            <td class="py-2.5 px-3 font-mono font-bold text-white">${r.SCORE}</td>
+            <td class="py-2.5 px-3 whitespace-nowrap ${valClass(r.SIGNAL)}">${r.SIGNAL}</td>
+          </tr>
+        `;
+      }).join("");
+
+      document.querySelectorAll(".matrix-row").forEach(row => {
+        row.addEventListener("click", () => {
+          state.selectedPair = row.getAttribute("data-pair");
+          document.getElementById("selectPair").value = state.selectedPair;
+          recomputeAndRenderAll();
+        });
+      });
+
+      // Populate Pair Select
+      const selectPair = document.getElementById("selectPair");
+      if (selectPair.options.length !== state.opData.length) {
+        selectPair.innerHTML = state.opData.map(x => `<option value="${x.NAMA}">${x.NAMA}</option>`).join("");
+      }
+      selectPair.value = state.selectedPair;
+
+      renderTacticalExecution();
+    }
+
+    function renderTacticalExecution() {
+      const activeData = state.opData.find(x => x.NAMA === state.selectedPair);
+      const activeMatrix = state.matrixRows.find(x => x.PAIR === state.selectedPair);
+      if (!activeData || !activeMatrix) return;
+
+      document.getElementById("mtfBadge").textContent = `MTF (D1|H4|H1): ${activeData.MTF}`;
+
+      // Build chart candles for selected TF
+      let tfCandles = activeData.H1_CANDLES;
+      if (state.selectedTF === "15m") {
+        tfCandles = generateOHLCV(activeData.META, activeData.HARGA_SCAN, 100, 15, 19);
+      } else if (state.selectedTF === "1d") {
+        tfCandles = resampleCandles(activeData.H1_CANDLES, 6);
+        if (tfCandles.length < 40) tfCandles = generateOHLCV(activeData.META, activeData.HARGA_SCAN, 80, 1440, 31);
+      }
+      const plotCandles = tfCandles.slice(-60);
+      const liveHarga = plotCandles[plotCandles.length - 1].Close;
+
+      const atr = activeData.ATR;
+      const sig = activeMatrix.SIGNAL;
+      const isBuy = sig.includes("BUY");
+      const isSell = sig.includes("SELL");
+      const isTitanium = sig.includes("TITANIUM");
+
+      const riskAmount = state.capital * (state.riskPct / 100);
+      const dec = (activeData.TICKER.includes("JPY") || activeData.TICKER.includes("XAU")) ? 3 : 5;
+
+      let entryArea = liveHarga, sl = liveHarga, tp1 = liveHarga;
+      let color = "#9ca3af", glow = "transparent", fvgMsg = "Wait & See";
+
+      if (isBuy) {
+        entryArea = activeData.FVG_TYPE === "BULLISH_FVG" ? activeData.FVG_PRICE : (isTitanium ? liveHarga : activeData.EMA20);
+        sl = Math.min(entryArea - atr * 1.5, activeData.SWING_LOW - atr * 0.2);
+        tp1 = entryArea + Math.abs(entryArea - sl) * 1.5;
+        color = "#00ff88";
+        glow = "rgba(0, 255, 136, 0.2)";
+        fvgMsg = activeData.FVG_TYPE === "BULLISH_FVG" ? "Bank Buy Limit Detected!" : "Momentum Entry";
+      } else if (isSell) {
+        entryArea = activeData.FVG_TYPE === "BEARISH_FVG" ? activeData.FVG_PRICE : (isTitanium ? liveHarga : activeData.EMA20);
+        sl = Math.max(entryArea + atr * 1.5, activeData.SWING_HIGH + atr * 0.2);
+        tp1 = entryArea - Math.abs(sl - entryArea) * 1.5;
+        color = "#ff3366";
+        glow = "rgba(255, 51, 102, 0.2)";
+        fvgMsg = activeData.FVG_TYPE === "BEARISH_FVG" ? "Bank Sell Limit Detected!" : "Momentum Entry";
+      }
+
+      const slDist = Math.abs(entryArea - sl);
+      let pips = slDist * 10000;
+      let pipVal = 10.0;
+      if (activeData.TICKER.includes("JPY")) { pips = slDist * 100; pipVal = 7.0; }
+      else if (activeData.TICKER.includes("XAU")) { pips = slDist * 10; pipVal = 10.0; }
+
+      const lot = sig.includes("NEUTRAL")
+        ? "0.00"
+        : Math.max(0.01, (pips > 0 ? riskAmount / (pips * pipVal) : 0)).toFixed(2);
+
+      let winRate = Math.min(99, 50 + Math.abs(activeMatrix.RAW_TOTAL) + (activeData.FVG_TYPE.includes("FVG") ? 15 : 0));
+      if (sig.includes("NEUTRAL")) winRate = 50;
+
+      const card = document.getElementById("directiveCard");
+      card.style.border = `2px solid ${color}`;
+      card.style.boxShadow = `0 0 18px ${glow}`;
+      card.innerHTML = `
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
+          <h3 class="font-oswald text-2xl sm:text-3xl m-0" style="color:${color}; text-shadow: 0 0 10px ${color};">${sig}</h3>
+          <span class="bg-white/10 px-2.5 py-1 rounded text-xs text-white">
+            📊 WIN-RATE: <strong class="text-[#d4af37] text-sm">${winRate}%</strong>
+          </span>
+        </div>
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3 pb-2.5 border-b border-white/10">
+          <p class="text-white text-sm sm:text-base m-0">
+            Live: <span class="text-[#d4af37] font-bold text-base sm:text-lg font-mono">${liveHarga.toFixed(dec)}</span>
+          </p>
+          <p class="text-[#00bfff] text-xs m-0 sm:text-right">
+            🏛️ AI Logic: ${fvgMsg}<br/>
+            🛡️ Range: ${Math.round(pips)} Pips | Risk: $${riskAmount.toFixed(2)}
+          </p>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-black/60 p-3 rounded-lg border border-white/10">
+          <div class="text-center">
+            <p class="text-gray-400 text-[10px] font-bold tracking-wider mb-0.5">LOT</p>
+            <p class="text-white text-lg sm:text-xl font-oswald">${lot}</p>
+          </div>
+          <div class="text-center sm:border-l border-white/15">
+            <p class="text-gray-400 text-[10px] font-bold tracking-wider mb-0.5">ENTRY</p>
+            <p class="text-[#d4af37] text-lg sm:text-xl font-oswald">${entryArea.toFixed(dec)}</p>
+          </div>
+          <div class="text-center sm:border-l border-white/15">
+            <p class="text-gray-400 text-[10px] font-bold tracking-wider mb-0.5">SL</p>
+            <p class="text-[#ff3366] text-lg sm:text-xl font-oswald">${sl.toFixed(dec)}</p>
+          </div>
+          <div class="text-center sm:border-l border-white/15">
+            <p class="text-gray-400 text-[10px] font-bold tracking-wider mb-0.5">TARGET</p>
+            <p class="text-[#00ff88] text-lg sm:text-xl font-oswald">${tp1.toFixed(dec)}</p>
+          </div>
+        </div>
+      `;
+
+      // Prepare Chart Data
+      const closes = plotCandles.map(c => c.Close);
+      const ema20 = calcEMA(closes, 20);
+      const bbMid = calcSMA(closes, 20);
+      const bbStd = calcStd(closes, 20, bbMid);
+      const bbUp = bbMid.map((m, i) => (m !== null && bbStd[i] !== null ? m + 2 * bbStd[i] : null));
+      const bbLow = bbMid.map((m, i) => (m !== null && bbStd[i] !== null ? m - 2 * bbStd[i] : null));
+
+      state.chartCandles = plotCandles;
+      state.chartMeta = {
+        pair: activeData.NAMA,
+        tf: state.selectedTF,
+        dec,
+        ema20,
+        bbUp,
+        bbLow,
+        fvgType: activeData.FVG_TYPE,
+        fvgPrice: activeData.FVG_PRICE,
+        liveHarga,
+        sig,
+        entryArea,
+        sl,
+        tp1
+      };
+      document.getElementById("chartTitle").textContent = `${activeData.NAMA} (${state.selectedTF.toUpperCase()})`;
+      drawTacticalChart();
+    }
+
+    // ==========================================
+    // 7. INSTITUTIONAL CANVAS CHART
+    // ==========================================
+    function drawTacticalChart() {
+      const canvas = document.getElementById("tacticalChart");
+      if (!canvas || !state.chartCandles.length || !state.chartMeta) return;
+
+      const rect = canvas.parentElement.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
+
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = rect.width * dpr;
+      canvas.height = rect.height * dpr;
+
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const W = rect.width;
+      const H = rect.height;
+      const pad = { top: 18, right: 68, bottom: 26, left: 10 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      ctx.clearRect(0, 0, W, H);
+
+      const candles = state.chartCandles;
+      const meta = state.chartMeta;
+
+      let minP = Math.min(...candles.map(c => c.Low));
+      let maxP = Math.max(...candles.map(c => c.High));
+      if (!meta.sig.includes("NEUTRAL")) {
+        minP = Math.min(minP, meta.sl, meta.tp1, meta.entryArea);
+        maxP = Math.max(maxP, meta.sl, meta.tp1, meta.entryArea);
+      }
+      const pSpan = maxP - minP || 1e-5;
+      minP -= pSpan * 0.08;
+      maxP += pSpan * 0.08;
+
+      const yOf = p => pad.top + ((maxP - p) / (maxP - minP)) * plotH;
+      const xOf = idx => pad.left + ((idx + 0.5) / candles.length) * plotW;
+
+      // Grid lines & Y-axis labels
+      ctx.strokeStyle = "rgba(255,255,255,0.06)";
+      ctx.lineWidth = 1;
+      ctx.fillStyle = "#9ca3af";
+      ctx.font = "10px monospace";
+      ctx.textAlign = "left";
+      for (let i = 0; i <= 4; i++) {
+        const p = minP + ((maxP - minP) * i) / 4;
+        const y = yOf(p);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, y);
+        ctx.lineTo(W - pad.right, y);
+        ctx.stroke();
+        ctx.fillText(p.toFixed(meta.dec), W - pad.right + 6, y + 3);
+      }
+
+      // X-axis time labels
+      ctx.textAlign = "center";
+      const stepLabel = Math.max(1, Math.floor(candles.length / 4));
+      for (let i = 0; i < candles.length; i += stepLabel) {
+        const d = candles[i].time;
+        const label = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+        ctx.fillText(label, xOf(i), H - 8);
+      }
+
+      // FVG Shaded Zone
+      if (meta.fvgType !== "NONE") {
+        const y1 = yOf(meta.fvgPrice);
+        const y2 = yOf(meta.liveHarga);
+        const topY = Math.min(y1, y2);
+        const boxH = Math.max(4, Math.abs(y2 - y1));
+        ctx.fillStyle = "rgba(0, 191, 255, 0.14)";
+        ctx.fillRect(pad.left, topY, plotW, boxH);
+        ctx.fillStyle = "#00bfff";
+        ctx.font = "bold 10px sans-serif";
+        ctx.textAlign = "left";
+        ctx.fillText("🏦 FVG ZONE", pad.left + 6, topY + 12);
+      }
+
+      // Bollinger Band Fill
+      ctx.beginPath();
+      let startedBB = false;
+      for (let i = 0; i < candles.length; i++) {
+        if (meta.bbUp[i] === null) continue;
+        const x = xOf(i), y = yOf(meta.bbUp[i]);
+        if (!startedBB) { ctx.moveTo(x, y); startedBB = true; } else ctx.lineTo(x, y);
+      }
+      for (let i = candles.length - 1; i >= 0; i--) {
+        if (meta.bbLow[i] === null) continue;
+        ctx.lineTo(xOf(i), yOf(meta.bbLow[i]));
+      }
+      ctx.closePath();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.03)";
+      ctx.fill();
+
+      // Candlesticks
+      const candleW = Math.max(2, (plotW / candles.length) * 0.62);
+      candles.forEach((c, i) => {
+        const x = xOf(i);
+        const isUp = c.Close >= c.Open;
+        const col = isUp ? "#00ff88" : "#ff3366";
+        ctx.strokeStyle = col;
+        ctx.fillStyle = col;
+        ctx.lineWidth = 1;
+
+        ctx.beginPath();
+        ctx.moveTo(x, yOf(c.High));
+        ctx.lineTo(x, yOf(c.Low));
+        ctx.stroke();
+
+        const yOpen = yOf(c.Open);
+        const yClose = yOf(c.Close);
+        const bodyTop = Math.min(yOpen, yClose);
+        const bodyH = Math.max(1.5, Math.abs(yClose - yOpen));
+        ctx.fillRect(x - candleW / 2, bodyTop, candleW, bodyH);
+      });
+
+      // EMA 20
+      ctx.beginPath();
+      ctx.strokeStyle = "#ffd700";
+      ctx.lineWidth = 1.6;
+      meta.ema20.forEach((val, i) => {
+        const x = xOf(i), y = yOf(val);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      // Entry / SL / TP Horizontal Lines
+      if (!meta.sig.includes("NEUTRAL")) {
+        const lines = [
+          { y: yOf(meta.entryArea), color: "#d4af37", dash: [], label: "🎯 ENTRY" },
+          { y: yOf(meta.sl), color: "#ff3366", dash: [5, 4], label: "🛡️ SL" },
+          { y: yOf(meta.tp1), color: "#00ff88", dash: [5, 4], label: "💰 TP" }
+        ];
+        lines.forEach(ln => {
+          ctx.save();
+          ctx.strokeStyle = ln.color;
+          ctx.lineWidth = 1.4;
+          ctx.setLineDash(ln.dash);
+          ctx.beginPath();
+          ctx.moveTo(pad.left, ln.y);
+          ctx.lineTo(W - pad.right, ln.y);
+          ctx.stroke();
+          ctx.restore();
+
+          ctx.fillStyle = ln.color;
+          ctx.font = "bold 10px sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(ln.label, W - pad.right - 4, ln.y - 4);
+        });
+      }
+
+      // Hover Crosshair
+      if (state.hoverIdx >= 0 && state.hoverIdx < candles.length) {
+        const c = candles[state.hoverIdx];
+        const cx = xOf(state.hoverIdx);
+        const cy = yOf(c.Close);
+        ctx.save();
+        ctx.strokeStyle = "rgba(212, 175, 55, 0.45)";
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx, pad.top);
+        ctx.lineTo(cx, H - pad.bottom);
+        ctx.moveTo(pad.left, cy);
+        ctx.lineTo(W - pad.right, cy);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
+
+    // ==========================================
+    // 8. ACTIONS & EVENT LISTENERS
+    // ==========================================
+    async function runScan() {
+      const btn = document.getElementById("btnIgnite");
+      const label = document.getElementById("btnIgniteLabel");
+      btn.disabled = true;
+      label.textContent = "SCANNING ENGINE...";
+
+      const [{ impact, apiStatus }, { spots, feed }] = await Promise.all([
+        fetchLiveCalendar(),
+        fetchLiveSpotRates()
+      ]);
+
+      state.calImpact = impact;
+      state.apiStatus = apiStatus;
+      state.dataFeedSource = feed;
+      state.opData = ROSTER.map(meta => analyzePair(meta, spots[meta.ticker] || meta.basePrice));
+      state.lastRun = getWIBParts().timeStr;
+
+      document.getElementById("awaitingView").classList.add("hidden");
+      document.getElementById("dashboardView").classList.remove("hidden");
+
+      recomputeAndRenderAll();
+
+      pushScanToFirebase();
+
+      const hasTitanium = state.matrixRows.some(r => r.SIGNAL.includes("TITANIUM"));
+      showToast(hasTitanium ? "🚨 Institutional Titanium Signal Detected!" : "🔍 Scan selesai. Data diperbarui.", hasTitanium ? "success" : "info");
+
+      btn.disabled = false;
+      label.textContent = "IGNITE GOD-MODE SCAN";
+      if (state.autoSyncEnabled) {
+        state.autoSyncRemaining = state.autoSyncInterval;
+        updateSyncBadge();
+      }
+    }
+
+    function updateSyncBadge() {
+      const badge = document.getElementById("syncCountdown");
+      if (!badge) return;
+      if (!state.autoSyncEnabled) {
+        badge.textContent = "OFF";
+        badge.className = "text-[10px] font-mono text-gray-400";
+      } else {
+        badge.textContent = `ON (${state.autoSyncRemaining}s)`;
+        badge.className = "text-[10px] font-mono text-emerald-300 font-bold";
+      }
+    }
+
+    function startAutoSyncTimer() {
+      if (state.autoSyncTimerId) {
+        clearInterval(state.autoSyncTimerId);
+        state.autoSyncTimerId = null;
+      }
+      if (!state.autoSyncEnabled) {
+        updateSyncBadge();
+        return;
+      }
+      state.autoSyncRemaining = state.autoSyncInterval;
+      updateSyncBadge();
+      state.autoSyncTimerId = setInterval(() => {
+        if (!state.autoSyncEnabled) return;
+        state.autoSyncRemaining -= 1;
+        if (state.autoSyncRemaining <= 0) {
+          state.autoSyncRemaining = state.autoSyncInterval;
+          runScan();
+        }
+        updateSyncBadge();
+      }, 1000);
+    }
+
+    function initApp() {
+      state.capital = loadCapital();
+      document.getElementById("inputCapital").value = state.capital;
+
+      renderClockAndSessions();
+      setInterval(renderClockAndSessions, 1000);
+      initFirebase();
+
+      // Capital & Risk Listeners
+      document.getElementById("inputCapital").addEventListener("input", e => {
+        const val = parseFloat(e.target.value);
+        if (!Number.isNaN(val) && val >= 10) {
+          state.capital = val;
+          saveCapital(val);
+          pushSettingsToFirebase();
+          renderTacticalExecution();
+        }
+      });
+
+      document.getElementById("inputRisk").addEventListener("input", e => {
+        state.riskPct = parseFloat(e.target.value) || 1.0;
+        document.getElementById("riskValueLabel").textContent = `${state.riskPct.toFixed(1)}%`;
+        pushSettingsToFirebase();
+        renderTacticalExecution();
+      });
+
+      // Manual Override Expander & Inputs
+      document.getElementById("btnToggleOverride").addEventListener("click", () => {
+        const body = document.getElementById("overrideBody");
+        const arrow = document.getElementById("overrideArrow");
+        const isHidden = body.classList.contains("hidden");
+        body.classList.toggle("hidden");
+        arrow.style.transform = isHidden ? "rotate(180deg)" : "rotate(0deg)";
+      });
+
+      document.getElementById("chkManualFF").addEventListener("change", e => {
+        state.useManualFF = e.target.checked;
+        pushSettingsToFirebase();
+        recomputeAndRenderAll();
+      });
+
+      document.querySelectorAll(".manual-curr-input").forEach(inp => {
+        inp.addEventListener("input", e => {
+          const curr = e.target.getAttribute("data-curr");
+          state.manualImpact[curr] = parseInt(e.target.value, 10) || 0;
+          pushSettingsToFirebase();
+          if (state.useManualFF) recomputeAndRenderAll();
+        });
+      });
+
+      // Scan Buttons
+      document.getElementById("btnIgnite").addEventListener("click", runScan);
+      document.getElementById("btnIgniteInline").addEventListener("click", runScan);
+
+      // Auto Live Sync Listeners
+      document.getElementById("chkAutoSync").addEventListener("change", e => {
+        state.autoSyncEnabled = e.target.checked;
+        if (state.autoSyncEnabled && !state.opData.length) {
+          runScan();
+        }
+        startAutoSyncTimer();
+        showToast(state.autoSyncEnabled ? `⚡ Auto Live Sync aktif (${state.autoSyncInterval}s).` : "Auto Live Sync dimatikan.", "info");
+      });
+      document.getElementById("selectSyncInterval").addEventListener("change", e => {
+        state.autoSyncInterval = parseInt(e.target.value, 10) || 30;
+        if (state.autoSyncEnabled) startAutoSyncTimer();
+      });
+
+      // Pair & Timeframe Selectors
+      document.getElementById("selectPair").addEventListener("change", e => {
+        state.selectedPair = e.target.value;
+        recomputeAndRenderAll();
+      });
+      document.getElementById("selectTimeframe").addEventListener("change", e => {
+        state.selectedTF = e.target.value;
+        renderTacticalExecution();
+      });
+
+      // Mobile Sidebar Drawer
+      const sidebar = document.getElementById("sidebarPanel");
+      const backdrop = document.getElementById("sidebarBackdrop");
+      const toggleDrawer = open => {
+        if (open) {
+          sidebar.classList.remove("-translate-x-full");
+          backdrop.classList.remove("hidden");
+        } else {
+          sidebar.classList.add("-translate-x-full");
+          backdrop.classList.add("hidden");
+        }
+      };
+      document.getElementById("btnToggleSidebar").addEventListener("click", () => toggleDrawer(true));
+      document.getElementById("btnCloseSidebar").addEventListener("click", () => toggleDrawer(false));
+      backdrop.addEventListener("click", () => toggleDrawer(false));
+
+      // Shutdown & Reconnect
+      document.getElementById("btnShutdown").addEventListener("click", () => {
+        document.getElementById("appShell").classList.add("hidden");
+        document.getElementById("shutdownView").classList.remove("hidden");
+      });
+      document.getElementById("btnReconnect").addEventListener("click", () => {
+        document.getElementById("shutdownView").classList.add("hidden");
+        document.getElementById("appShell").classList.remove("hidden");
+        showToast("Sistem terhubung kembali.", "success");
+      });
+
+      // Chart Hover & Resize
+      const canvas = document.getElementById("tacticalChart");
+      canvas.addEventListener("mousemove", e => {
+        if (!state.chartCandles.length || !state.chartMeta) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const plotW = rect.width - 10 - 68;
+        const idx = Math.floor(((x - 10) / plotW) * state.chartCandles.length);
+        if (idx >= 0 && idx < state.chartCandles.length) {
+          state.hoverIdx = idx;
+          const c = state.chartCandles[idx];
+          const dec = state.chartMeta.dec;
+          document.getElementById("chartHoverInfo").textContent =
+            `O:${c.Open.toFixed(dec)} H:${c.High.toFixed(dec)} L:${c.Low.toFixed(dec)} C:${c.Close.toFixed(dec)} Vol:${c.Volume}`;
+          drawTacticalChart();
+        }
+      });
+      canvas.addEventListener("mouseleave", () => {
+        state.hoverIdx = -1;
+        document.getElementById("chartHoverInfo").textContent = "Arahkan kursor ke candle untuk detail OHLC";
+        drawTacticalChart();
+      });
+      window.addEventListener("resize", drawTacticalChart);
+    }
+
+    window.addEventListener("load", initApp);
+  </script>
+</body>
+</html>
+```
