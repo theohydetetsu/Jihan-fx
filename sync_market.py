@@ -1,4 +1,4 @@
-import json
+import math
 from datetime import datetime
 import numpy as np
 import pandas as pd
@@ -7,9 +7,8 @@ import requests
 import yfinance as yf
 
 FIREBASE_URL = "https://portal-rt-05-default-rtdb.asia-southeast1.firebasedatabase.app/jgfx_v13/market_sync.json"
+CANDLES_URL = "https://portal-rt-05-default-rtdb.asia-southeast1.firebasedatabase.app/jgfx_v13/candles.json"
 
-# Base Score grounded in Central Bank Policy Rates (as of Nov/Dec 2026)
-# Formula: round((rate - 2.50) * 15)
 CENTRAL_BANK_RATES = {
     "USD": {"rate": 3.88, "bank": "Fed"},
     "EUR": {"rate": 2.50, "bank": "ECB"},
@@ -22,14 +21,24 @@ CENTRAL_BANK_RATES = {
 }
 
 ROSTER = [
-    ("EURUSD=X", "EUR/USD"),
-    ("GBPUSD=X", "GBP/USD"),
-    ("USDJPY=X", "USD/JPY"),
-    ("AUDUSD=X", "AUD/USD"),
-    ("USDCAD=X", "USD/CAD"),
-    ("USDCHF=X", "USD/CHF"),
-    ("XAUUSD=X", "GOLD (XAU)"),
+    ("EURUSD=X", "EUR/USD", "EURUSD"),
+    ("GBPUSD=X", "GBP/USD", "GBPUSD"),
+    ("USDJPY=X", "USD/JPY", "USDJPY"),
+    ("AUDUSD=X", "AUD/USD", "AUDUSD"),
+    ("USDCAD=X", "USD/CAD", "USDCAD"),
+    ("USDCHF=X", "USD/CHF", "USDCHF"),
+    ("XAUUSD=X", "GOLD (XAU)", "XAUUSD"),
 ]
+
+
+def sanitize_json(obj):
+    if isinstance(obj, dict):
+        return {k: sanitize_json(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [sanitize_json(v) for v in obj]
+    if isinstance(obj, float):
+        return None if (math.isnan(obj) or math.isinf(obj)) else obj
+    return obj
 
 
 def parse_number(val):
@@ -48,6 +57,27 @@ def parse_number(val):
         return float(s_clean) * mult if s_clean not in ["", "-", "."] else None
     except Exception:
         return None
+
+
+def fetch_dxy():
+    dxy = {"price": 0.0, "chgPct": 0.0, "trend": "NEUTRAL"}
+    try:
+        tk = yf.Ticker("DX-Y.NYB")
+        df_d = tk.history(period="2mo", interval="1d").ffill()
+        df_i = tk.history(period="5d", interval="15m").ffill()
+        if len(df_d) >= 20:
+            ema20 = float(df_d["Close"].ewm(span=20, adjust=False).mean().iloc[-1])
+            prev_c = float(df_d["Close"].iloc[-2])
+            last_c = float(df_i["Close"].iloc[-1]) if len(df_i) >= 1 else float(df_d["Close"].iloc[-1])
+            chg = ((last_c - prev_c) / prev_c) * 100 if prev_c else 0.0
+            dxy = {
+                "price": round(last_c, 2),
+                "chgPct": round(chg, 2),
+                "trend": "BULLISH" if last_c > ema20 else "BEARISH",
+            }
+    except Exception:
+        pass
+    return dxy
 
 
 def fetch_live_calendar():
@@ -98,7 +128,7 @@ def fetch_live_calendar():
                 events_log.append({
                     "currency": curr,
                     "title": title,
-                    "date": str(ev.get("date", ""))[:16],
+                    "date": str(ev.get("date", "")),
                     "actual": raw_a or "-",
                     "forecast": raw_f or "-",
                     "points": pts,
@@ -107,7 +137,7 @@ def fetch_live_calendar():
         for k in impact:
             impact[k] = max(-60, min(60, impact[k]))
 
-    return impact, events_log[-25:], api_status
+    return impact, events_log[-30:], api_status
 
 
 def detect_fvg(df):
@@ -123,7 +153,7 @@ def detect_fvg(df):
 
 def serialize_candles(df):
     out = []
-    for idx, row in df.tail(60).iterrows():
+    for idx, row in df.tail(55).iterrows():
         ts = int(idx.timestamp() * 1000) if hasattr(idx, "timestamp") else 0
         out.append({
             "t": ts,
@@ -136,7 +166,7 @@ def serialize_candles(df):
     return out
 
 
-def fetch_pair_data(ticker, name):
+def fetch_pair_data(ticker, name, key):
     try:
         tk = yf.Ticker(ticker)
         df_h1 = tk.history(period="2mo", interval="1h").ffill()
@@ -144,7 +174,7 @@ def fetch_pair_data(ticker, name):
             tk = yf.Ticker("GC=F")
             df_h1 = tk.history(period="2mo", interval="1h").ffill()
         if len(df_h1) < 50:
-            return None
+            return None, None
 
         df_m15 = tk.history(period="5d", interval="15m").ffill()
         df_h4 = df_h1.resample("4h").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
@@ -153,7 +183,17 @@ def fetch_pair_data(ticker, name):
         fvg_type, fvg_price = detect_fvg(df_h1)
         avg_vol = df_h1["Volume"].rolling(20).mean().iloc[-1]
         curr_vol = df_h1["Volume"].iloc[-1]
-        vol_spike = bool(avg_vol > 0 and curr_vol > avg_vol * 1.5)
+        rvol = float(curr_vol / avg_vol) if avg_vol and avg_vol > 0 else 1.0
+        vol_spike = bool(rvol > 1.5)
+
+        tp_series = (df_h1["High"] + df_h1["Low"] + df_h1["Close"]) / 3.0
+        vol_sum20 = df_h1["Volume"].rolling(20).sum().iloc[-1]
+        vwap = float((tp_series * df_h1["Volume"]).rolling(20).sum().iloc[-1] / vol_sum20) if vol_sum20 and vol_sum20 > 0 else float(df_h1["Close"].iloc[-1])
+
+        hl_span = (df_h1["High"] - df_h1["Low"]).replace(0, np.nan)
+        mf_mult = ((df_h1["Close"] - df_h1["Low"]) - (df_h1["High"] - df_h1["Close"])) / hl_span
+        mf_vol = mf_mult.fillna(0) * df_h1["Volume"]
+        cmf = float(mf_vol.rolling(20).sum().iloc[-1] / vol_sum20) if vol_sum20 and vol_sum20 > 0 else 0.0
 
         swing_high = float(df_h1["High"].rolling(20).max().iloc[-2])
         swing_low = float(df_h1["Low"].rolling(20).min().iloc[-2])
@@ -235,12 +275,17 @@ def fetch_pair_data(ticker, name):
         else:
             regime = "⚡ VOLATILE" if (last["BB_UP"] - last["BB_LOW"]) > (last["ATR"] * 4) else "🔄 NEUTRAL"
 
-        return {
+        summary = {
+            "KEY": key,
             "TICKER": ticker,
             "NAMA": name,
             "HARGA_SCAN": round(float(last["Close"]), 5),
             "EMA20": round(float(last["EMA20"]), 5),
             "EMA50": round(float(last["EMA50"]), 5),
+            "VWAP": round(vwap, 5),
+            "CMF": round(cmf, 2),
+            "RVOL": round(rvol, 2),
+            "VOL_SPIKE": vol_spike,
             "RSI": round(float(last["RSI"]), 2),
             "ADX": round(float(last["ADX"]), 2),
             "REGIME": regime,
@@ -251,58 +296,70 @@ def fetch_pair_data(ticker, name):
             "SWING_LOW": round(swing_low, 5),
             "FVG_TYPE": fvg_type,
             "FVG_PRICE": round(float(fvg_price), 5),
-            "candles": {
-                "15m": serialize_candles(df_m15 if len(df_m15) >= 20 else df_h1),
-                "1h": serialize_candles(df_h1),
-                "1d": serialize_candles(df_d1 if len(df_d1) >= 20 else df_h1),
-            },
         }
+        candles = {
+            "15m": serialize_candles(df_m15 if len(df_m15) >= 20 else df_h1),
+            "1h": serialize_candles(df_h1),
+            "1d": serialize_candles(df_d1 if len(df_d1) >= 20 else df_h1),
+        }
+        return summary, candles
     except Exception as exc:
         print(f"Error fetching {ticker}: {exc}")
-        return None
+        return None, None
 
 
 def main():
     cal_impact, events_log, api_status = fetch_live_calendar()
-    pairs_data = []
-    for ticker, name in ROSTER:
-        item = fetch_pair_data(ticker, name)
+    dxy = fetch_dxy()
+    pairs_summary = []
+    candles_map = {}
+
+    for ticker, name, key in ROSTER:
+        item, c_data = fetch_pair_data(ticker, name, key)
         if item:
-            pairs_data.append(item)
+            pairs_summary.append(item)
+            if c_data:
+                candles_map[key] = c_data
+
+    if not pairs_summary:
+        raise RuntimeError("No FX pairs fetched from yfinance; aborting overwrite.")
 
     now_wib = datetime.now(pytz.timezone("Asia/Jakarta"))
-    payload = {
+    payload = sanitize_json({
         "updatedAt": int(now_wib.timestamp() * 1000),
         "updatedWib": now_wib.strftime("%d %b %Y • %H:%M:%S WIB"),
         "apiStatus": api_status,
         "dataFeedSource": "YFINANCE REAL",
+        "dxy": dxy,
         "baseRates": {k: {"rate": v["rate"], "bank": v["bank"], "baseScore": round((v["rate"] - 2.50) * 15)} for k, v in CENTRAL_BANK_RATES.items()},
         "calImpact": cal_impact,
         "calendarEvents": events_log,
-        "pairs": pairs_data,
-    }
+        "pairs": pairs_summary,
+    })
 
-    resp = requests.put(FIREBASE_URL, json=payload, timeout=20)
-    print(f"Firebase sync status: {resp.status_code} | pairs: {len(pairs_data)} | FF API: {api_status}")
+    resp = requests.put(FIREBASE_URL, json=payload, timeout=25)
+    print(f"Firebase FX summary sync: {resp.status_code} | pairs: {len(pairs_summary)} | DXY: {dxy['price']}")
     resp.raise_for_status()
 
-    # Save/update monthly snapshot for month-over-month comparison (resets automatically on new YYYY-MM)
+    c_resp = requests.put(CANDLES_URL, json=sanitize_json(candles_map), timeout=30)
+    print(f"Firebase FX candles sync: {c_resp.status_code} | count: {len(candles_map)}")
+    c_resp.raise_for_status()
+
     month_key = now_wib.strftime("%Y-%m")
     monthly_url = f"https://portal-rt-05-default-rtdb.asia-southeast1.firebasedatabase.app/jgfx_v13/monthly_history/{month_key}.json"
     total_macro = {
         k: round((v["rate"] - 2.50) * 15) + cal_impact.get(k, 0)
         for k, v in CENTRAL_BANK_RATES.items()
     }
-    monthly_payload = {
+    monthly_payload = sanitize_json({
         "month": month_key,
         "updatedWib": payload["updatedWib"],
         "calImpact": cal_impact,
         "totalMacro": total_macro,
         "baseRates": payload["baseRates"],
         "eventCount": len(events_log),
-    }
-    m_resp = requests.put(monthly_url, json=monthly_payload, timeout=20)
-    print(f"Monthly archive ({month_key}) status: {m_resp.status_code}")
+    })
+    requests.put(monthly_url, json=monthly_payload, timeout=20)
 
 
 if __name__ == "__main__":
