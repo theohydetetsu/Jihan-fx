@@ -2,7 +2,7 @@ name: Sync Real Market & FF Calendar to Firebase
 
 on:
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '*/15 * * * 1-5'
   workflow_dispatch:
 
 jobs:
