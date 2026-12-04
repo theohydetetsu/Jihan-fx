@@ -365,8 +365,8 @@
         <!-- Monthly Score Comparison -->
         <section class="bg-[#0d0d10]/90 border border-amber-500/25 rounded-xl overflow-hidden shadow-xl">
           <div class="px-4 py-2.5 border-b border-gray-800/80 flex flex-wrap items-center justify-between gap-2">
-            <span class="font-oswald text-sm tracking-wider text-amber-300 uppercase">📅 KOMPARASI SKOR BULANAN</span>
-            <span class="text-[11px] text-gray-400">Otomatis reset tiap ganti bulan</span>
+            <span class="font-oswald text-sm tracking-wider text-amber-300 uppercase">📅 SUMMARY KOMPARASI 2 BULAN BERJALAN</span>
+            <span class="text-[11px] text-gray-400">Auto-rolling 2 bulan terakhir + Δ selisih tren</span>
           </div>
           <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
@@ -1329,12 +1329,21 @@
           const hist = snap.val();
           const tbody = document.getElementById("monthlyCompareBody");
           if (!tbody || !hist) return;
-          const months = Object.keys(hist).sort().reverse();
+          const months = Object.keys(hist).sort().reverse().slice(0, 2);
           if (!months.length) return;
           const currs = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"];
-          tbody.innerHTML = months.map(m => {
+          const bulanIndo = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+          const fmtMonth = ym => {
+            const parts = ym.split("-");
+            if (parts.length !== 2) return ym;
+            const mIdx = parseInt(parts[1], 10) - 1;
+            return `${bulanIndo[mIdx] || parts[1]} ${parts[0]}`;
+          };
+
+          let rowsHtml = months.map((m, idx) => {
             const tm = (hist[m] || {}).totalMacro || {};
-            return `<tr class="hover:bg-white/5"><td class="py-2 px-3 font-mono font-bold text-white">${m}</td>${
+            const tag = idx === 0 ? `<span class="text-[9px] ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">AKTIF</span>` : `<span class="text-[9px] ml-1 px-1.5 py-0.5 rounded bg-white/10 text-gray-400">LALU</span>`;
+            return `<tr class="hover:bg-white/5"><td class="py-2 px-3 font-semibold text-white whitespace-nowrap">${fmtMonth(m)} ${tag}</td>${
               currs.map(c => {
                 const n = Number(tm[c]) || 0;
                 const cls = n > 15 ? "text-[#00ff88]" : (n < -15 ? "text-[#ff3366]" : "text-amber-300");
@@ -1342,6 +1351,26 @@
               }).join("")
             }</tr>`;
           }).join("");
+
+          if (months.length === 2) {
+            const currTM = (hist[months[0]] || {}).totalMacro || {};
+            const prevTM = (hist[months[1]] || {}).totalMacro || {};
+            rowsHtml += `<tr class="bg-amber-500/10 border-t border-amber-500/30"><td class="py-2 px-3 font-oswald text-amber-300 whitespace-nowrap">Δ SUMMARY (MOM)</td>${
+              currs.map(c => {
+                const d = (Number(currTM[c]) || 0) - (Number(prevTM[c]) || 0);
+                const cls = d > 0 ? "text-[#00ff88]" : (d < 0 ? "text-[#ff3366]" : "text-gray-400");
+                const arrow = d > 0 ? "▲" : (d < 0 ? "▼" : "•");
+                return `<td class="py-2 px-2 font-mono font-bold ${cls}">${d > 0 ? "+" + d : d} ${arrow}</td>`;
+              }).join("")
+            }</tr>`;
+          } else {
+            const tm = (hist[months[0]] || {}).totalMacro || {};
+            const sorted = currs.slice().sort((a, b) => (Number(tm[b]) || 0) - (Number(tm[a]) || 0));
+            const top = sorted[0], bot = sorted[sorted.length - 1];
+            rowsHtml += `<tr class="bg-amber-500/10 border-t border-amber-500/30"><td colspan="9" class="py-2 px-3 text-[11px] text-amber-200">📊 <strong>Summary Saat Ini:</strong> Terkuat <strong class="text-[#00ff88]">${top} (${(Number(tm[top]) || 0) >= 0 ? "+" : ""}${Number(tm[top]) || 0})</strong> vs Terlemah <strong class="text-[#ff3366]">${bot} (${(Number(tm[bot]) || 0) >= 0 ? "+" : ""}${Number(tm[bot]) || 0})</strong> • Selisih MoM otomatis muncul saat bulan berikutnya tiba.</td></tr>`;
+          }
+
+          tbody.innerHTML = rowsHtml;
         });
 
         fbDb.ref("jgfx_v13/market_sync").on("value", snap => {
