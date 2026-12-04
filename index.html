@@ -868,6 +868,19 @@
       renderPositions();
     }
 
+    function formatFFDateWIB(isoStr) {
+      if (!isoStr) return { dateLine: "-", timeLine: "" };
+      const ms = Date.parse(isoStr);
+      if (Number.isNaN(ms)) return { dateLine: isoStr.slice(0, 10), timeLine: isoStr.slice(11, 16) };
+      const wib = new Date(ms + 7 * 3600000);
+      const bulan = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"][wib.getUTCMonth()];
+      const d = String(wib.getUTCDate()).padStart(2, "0");
+      const y = wib.getUTCFullYear();
+      const hh = String(wib.getUTCHours()).padStart(2, "0");
+      const mm = String(wib.getUTCMinutes()).padStart(2, "0");
+      return { dateLine: `${d} ${bulan} ${y}`, timeLine: `${hh}:${mm} WIB` };
+    }
+
     function renderCalendarEvents() {
       const tbody = document.getElementById("calendarEventsBody");
       const badge = document.getElementById("calendarSourceBadge");
@@ -879,10 +892,15 @@
       badge.textContent = `Sumber: ForexFactory (${state.calendarEvents.length} High-Impact)`;
       tbody.innerHTML = state.calendarEvents.slice().reverse().map(ev => {
         const ptColor = ev.points > 0 ? "text-[#00ff88]" : (ev.points < 0 ? "text-[#ff3366]" : "text-gray-400");
+        const dt = formatFFDateWIB(ev.date);
         return `
           <tr class="hover:bg-white/5">
             <td class="py-2 px-3 font-bold text-amber-300">${ev.currency}</td>
-            <td class="py-2 px-3 text-gray-200">${ev.title} <span class="text-[10px] text-gray-500 block">${(ev.date || "").slice(0, 16)}</span></td>
+            <td class="py-2 px-3 text-gray-200">
+              <div class="font-medium">${ev.title}</div>
+              <div class="text-[10px] text-amber-300/80 font-mono leading-tight mt-0.5">${dt.dateLine}</div>
+              <div class="text-[10px] text-gray-400 font-mono leading-tight">${dt.timeLine}</div>
+            </td>
             <td class="py-2 px-3 font-mono text-white">${ev.actual}</td>
             <td class="py-2 px-3 font-mono text-gray-400">${ev.forecast}</td>
             <td class="py-2 px-3 font-mono font-bold text-right ${ptColor}">${ev.points > 0 ? "+" + ev.points : ev.points}</td>
