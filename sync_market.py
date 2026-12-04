@@ -80,7 +80,94 @@ def fetch_dxy():
     return dxy
 
 
+def fmt_tv_val(val, scale="", unit=""):
+    if val is None or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
+        return "-"
+    try:
+        num = float(val)
+        s = f"{num:g}"
+        sc = str(scale or "").strip()
+        un = str(unit or "").strip()
+        return f"{s}{sc}{un}"
+    except Exception:
+        return str(val)
+
+
+def fetch_tradingview_calendar():
+    now_utc = datetime.now(pytz.UTC)
+    month_start = now_utc.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    end_dt = now_utc + pd.Timedelta(days=10)
+    url = "https://economic-calendar.tradingview.com/events"
+    headers = {
+        "Origin": "https://www.tradingview.com",
+        "Referer": "https://www.tradingview.com/",
+        "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
+    }
+    params = {
+        "from": month_start.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "to": end_dt.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "countries": "US,EU,GB,JP,AU,CA,CH,NZ",
+    }
+    country_to_curr = {
+        "US": "USD", "EU": "EUR", "GB": "GBP", "JP": "JPY",
+        "AU": "AUD", "CA": "CAD", "CH": "CHF", "NZ": "NZD",
+    }
+    resp = requests.get(url, headers=headers, params=params, timeout=20)
+    if resp.status_code != 200:
+        return None
+    raw = resp.json()
+    rows = raw.get("result", []) if isinstance(raw, dict) else []
+    if not rows:
+        return None
+
+    impact = {k: 0 for k in CENTRAL_BANK_RATES.keys()}
+    events_log = []
+    for ev in rows:
+        imp = ev.get("importance")
+        if imp != 1:
+            continue
+        curr = str(ev.get("currency") or country_to_curr.get(str(ev.get("country", "")).upper(), "")).upper()
+        if curr not in impact:
+            continue
+        title = str(ev.get("title", "")).strip()
+        scale = str(ev.get("scale") or "")
+        unit = str(ev.get("unit") or "")
+        a = ev.get("actual")
+        f = ev.get("forecast") if ev.get("forecast") is not None else ev.get("previous")
+        pts = 0
+        if a is not None and f is not None:
+            try:
+                af, ff = float(a), float(f)
+                is_inverse = any(kw in title.lower() for kw in ["unemployment", "jobless", "claims", "deficit"])
+                if not is_inverse:
+                    pts = 10 if af > ff else (-10 if af < ff else 0)
+                else:
+                    pts = 10 if af < ff else (-10 if af > ff else 0)
+                impact[curr] += pts
+            except Exception:
+                pass
+        events_log.append({
+            "currency": curr,
+            "title": title,
+            "date": str(ev.get("date", "")),
+            "actual": fmt_tv_val(a, scale, unit),
+            "forecast": fmt_tv_val(f, scale, unit),
+            "points": pts,
+        })
+
+    for k in impact:
+        impact[k] = max(-60, min(60, impact[k]))
+    return impact, events_log[-30:], "TV_OK"
+
+
 def fetch_live_calendar():
+    try:
+        tv_res = fetch_tradingview_calendar()
+        if tv_res:
+            return tv_res
+    except Exception as exc:
+        print(f"TradingView calendar fallback: {exc}")
+
     impact = {k: 0 for k in CENTRAL_BANK_RATES.keys()}
     events_log = []
     api_status = "API OFFLINE"

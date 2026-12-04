@@ -447,6 +447,8 @@
       isApplyingRemote: false,
       hasRealCloudSync: false,
       calendarEvents: [],
+      manualActuals: {},
+      editingEventKey: null,
       positions: []
     };
 
@@ -728,7 +730,7 @@
       const { hour } = getWIBParts();
       const isKillzone = hour >= 14 && hour < 23;
 
-      const apiText = `<span class="font-bold ${state.apiStatus.includes("FF LIVE") ? "text-[#00ff88]" : "text-amber-300"}">${state.apiStatus}</span>`;
+      const apiText = `<span class="font-bold ${(state.apiStatus.includes("LIVE")) ? "text-[#00ff88]" : "text-amber-300"}">${state.apiStatus}</span>`;
       const kzText = isKillzone ? `<span class="text-[#00ff88] font-bold">ACTIVE 🔥</span>` : `<span class="text-gray-400 font-bold">LOW VOLUME 💤</span>`;
       document.getElementById("statusStrip").innerHTML = `
         <span>⚡ Cek: <strong class="text-white">${getWIBParts().timeStr}</strong> (YFinance: <strong class="text-amber-300">${state.lastRun}</strong>)</span>
@@ -743,6 +745,8 @@
       `;
 
       checkUpcomingNewsWarning();
+
+      applyManualActualsToScores();
 
       // Macro Cards
       state.finalMacroDb = {};
@@ -881,6 +885,74 @@
       return { dateLine: `${d} ${bulan} ${y}`, timeLine: `${hh}:${mm} WIB` };
     }
 
+    function getMonthKeyWIB() {
+      const now = new Date(Date.now() + new Date().getTimezoneOffset() * 60000 + 7 * 3600000);
+      return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    }
+
+    function getEventKey(ev) {
+      return `${ev.currency}_${ev.title}_${(ev.date || "").slice(0, 10)}`.replace(/[^a-zA-Z0-9_-]/g, "_");
+    }
+
+    function parseFFNumber(val) {
+      if (val === null || val === undefined || String(val).trim() === "" || String(val).trim() === "-") return null;
+      const s = String(val).toUpperCase().replace(/,/g, ".").replace(/[−–]/g, "-").trim();
+      let mult = 1;
+      if (s.includes("K")) mult = 1e3;
+      else if (s.includes("M")) mult = 1e6;
+      else if (s.includes("B")) mult = 1e9;
+      const cleaned = s.replace(/[^0-9.-]/g, "");
+      if (!cleaned || cleaned === "-" || cleaned === ".") return null;
+      const n = parseFloat(cleaned);
+      return Number.isNaN(n) ? null : n * mult;
+    }
+
+    function computeEventPoints(ev, actualStr) {
+      const a = parseFFNumber(actualStr);
+      const f = parseFFNumber(ev.forecast);
+      if (a === null || f === null) return 0;
+      const t = (ev.title || "").toLowerCase();
+      const isInv = ["unemployment", "jobless", "claims", "deficit"].some(k => t.includes(k));
+      if (!isInv) return a > f ? 10 : (a < f ? -10 : 0);
+      return a < f ? 10 : (a > f ? -10 : 0);
+    }
+
+    function applyManualActualsToScores() {
+      const impact = { USD: 0, EUR: 0, GBP: 0, JPY: 0, AUD: 0, CAD: 0, CHF: 0, NZD: 0 };
+      state.calendarEvents.forEach(ev => {
+        const key = getEventKey(ev);
+        const effActual = (state.manualActuals[key] && state.manualActuals[key].actual) ? state.manualActuals[key].actual : ev.actual;
+        const pts = computeEventPoints(ev, effActual);
+        ev._effActual = effActual || "-";
+        ev._effPoints = pts;
+        if (ev.currency in impact) impact[ev.currency] += pts;
+      });
+      for (const k of Object.keys(impact)) impact[k] = Math.max(-60, Math.min(60, impact[k]));
+      state.calImpact = impact;
+    }
+
+    function saveManualActual(evKey, val) {
+      const clean = String(val || "").trim();
+      if (!clean || clean === "-") delete state.manualActuals[evKey];
+      else state.manualActuals[evKey] = { actual: clean, updatedAt: Date.now() };
+
+      applyManualActualsToScores();
+      state.editingEventKey = null;
+      recomputeAndRenderAll();
+
+      if (fbDb && state.firebaseReady) {
+        const mKey = getMonthKeyWIB();
+        fbDb.ref(`jgfx_v13/manual_actuals/${mKey}`).set(state.manualActuals).catch(() => {});
+        const totalMacro = {};
+        for (const [c, b] of Object.entries(DB_MACRO_BASE)) {
+          totalMacro[c] = b + (state.calImpact[c] || 0);
+        }
+        fbDb.ref(`jgfx_v13/monthly_history/${mKey}/calImpact`).set(state.calImpact).catch(() => {});
+        fbDb.ref(`jgfx_v13/monthly_history/${mKey}/totalMacro`).set(totalMacro).catch(() => {});
+      }
+      showToast("💾 Actual & Live Score diperbarui!", "success");
+    }
+
     function renderCalendarEvents() {
       const tbody = document.getElementById("calendarEventsBody");
       const badge = document.getElementById("calendarSourceBadge");
@@ -889,10 +961,23 @@
         badge.textContent = state.hasRealCloudSync ? "Tidak ada event High-Impact" : "Menunggu sinkronisasi GitHub Actions...";
         return;
       }
-      badge.textContent = `Sumber: ForexFactory (${state.calendarEvents.length} High-Impact)`;
+      applyManualActualsToScores();
+      badge.textContent = `${state.apiStatus.includes("TV LIVE") ? "TradingView" : "ForexFactory"} (${state.calendarEvents.length} High-Impact) • Ketuk Actual untuk isi/edit`;
       tbody.innerHTML = state.calendarEvents.slice().reverse().map(ev => {
-        const ptColor = ev.points > 0 ? "text-[#00ff88]" : (ev.points < 0 ? "text-[#ff3366]" : "text-gray-400");
+        const key = getEventKey(ev);
+        const effActual = ev._effActual || ev.actual || "-";
+        const pts = typeof ev._effPoints === "number" ? ev._effPoints : (ev.points || 0);
+        const ptColor = pts > 0 ? "text-[#00ff88]" : (pts < 0 ? "text-[#ff3366]" : "text-gray-400");
         const dt = formatFFDateWIB(ev.date);
+        const isEditing = state.editingEventKey === key;
+
+        const actualCell = isEditing
+          ? `<div class="flex items-center gap-1">
+               <input type="text" id="editActInput_${key}" value="${effActual === "-" ? "" : effActual}" placeholder="mis. -6K" class="w-16 bg-black border border-amber-400 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none" />
+               <button type="button" data-save-act="${key}" class="save-act-btn px-1.5 py-0.5 rounded bg-emerald-500 text-black font-bold text-[10px] cursor-pointer">✓</button>
+             </div>`
+          : `<button type="button" data-edit-act="${key}" class="edit-act-btn text-left font-mono px-1.5 py-0.5 rounded border border-white/10 hover:border-amber-400/60 text-white cursor-pointer">${effActual} <span class="text-[9px] text-amber-300">✏️</span></button>`;
+
         return `
           <tr class="hover:bg-white/5">
             <td class="py-2 px-3 font-bold text-amber-300">${ev.currency}</td>
@@ -901,12 +986,26 @@
               <div class="text-[10px] text-amber-300/80 font-mono leading-tight mt-0.5">${dt.dateLine}</div>
               <div class="text-[10px] text-gray-400 font-mono leading-tight">${dt.timeLine}</div>
             </td>
-            <td class="py-2 px-3 font-mono text-white">${ev.actual}</td>
+            <td class="py-2 px-3 font-mono">${actualCell}</td>
             <td class="py-2 px-3 font-mono text-gray-400">${ev.forecast}</td>
-            <td class="py-2 px-3 font-mono font-bold text-right ${ptColor}">${ev.points > 0 ? "+" + ev.points : ev.points}</td>
+            <td class="py-2 px-3 font-mono font-bold text-right ${ptColor}">${pts > 0 ? "+" + pts : pts}</td>
           </tr>
         `;
       }).join("");
+
+      document.querySelectorAll(".edit-act-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          state.editingEventKey = btn.getAttribute("data-edit-act");
+          renderCalendarEvents();
+        });
+      });
+      document.querySelectorAll(".save-act-btn").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const k = btn.getAttribute("data-save-act");
+          const inp = document.getElementById(`editActInput_${k}`);
+          saveManualActual(k, inp ? inp.value : "");
+        });
+      });
     }
 
     function getPipMeta(ticker, price) {
@@ -1226,7 +1325,7 @@
           if (CENTRAL_BANK_META[c] && info.rate) CENTRAL_BANK_META[c].rate = `${Number(info.rate).toFixed(2)}%`;
         }
       }
-      state.apiStatus = sync.apiStatus === "OK" ? "FF LIVE (GHA)" : (sync.apiStatus || "GHA SYNC");
+      state.apiStatus = sync.apiStatus === "TV_OK" ? "TV LIVE (GHA)" : (sync.apiStatus === "OK" ? "FF LIVE (GHA)" : (sync.apiStatus || "GHA SYNC"));
       state.dataFeedSource = sync.dataFeedSource || "YFINANCE REAL";
       state.lastRun = sync.updatedWib || getWIBParts().timeStr;
 
@@ -1332,6 +1431,11 @@
             }
             if (state.opData.length) recomputeAndRenderAll();
           } finally { state.isApplyingRemote = false; }
+        });
+
+        fbDb.ref(`jgfx_v13/manual_actuals/${getMonthKeyWIB()}`).on("value", snap => {
+          state.manualActuals = snap.val() || {};
+          if (state.opData.length) recomputeAndRenderAll();
         });
 
         fbDb.ref("jgfx_v13/positions").on("value", snap => {
