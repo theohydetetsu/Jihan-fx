@@ -84,27 +84,41 @@ def fetch_live_calendar():
     impact = {k: 0 for k in CENTRAL_BANK_RATES.keys()}
     events_log = []
     api_status = "API OFFLINE"
+    ts_bust = int(datetime.now().timestamp())
     urls = [
-        "https://nfs.faireconomy.media/ff_calendar_thismonth.json",
-        "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+        f"https://nfs.faireconomy.media/ff_calendar_thisweek.json?t={ts_bust}",
+        f"https://nfs.faireconomy.media/ff_calendar_thismonth.json?t={ts_bust}",
         "https://nfs.gweb.io/analytics/calendar/this-month",
     ]
     headers = {
         "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
         "Accept": "application/json, text/javascript, */*; q=0.01",
+        "Cache-Control": "no-cache",
+        "Pragma": "no-cache",
         "Referer": "https://www.forexfactory.com/",
     }
-    data = None
+    merged = {}
     for url in urls:
         try:
             resp = requests.get(url, headers=headers, timeout=15)
             if resp.status_code == 200:
-                data = resp.json()
-                if isinstance(data, list):
+                chunk = resp.json()
+                if isinstance(chunk, list):
                     api_status = "OK"
-                    break
+                    for item in chunk:
+                        ev_l = {str(k).lower(): v for k, v in item.items()}
+                        key = (
+                            str(ev_l.get("country", ev_l.get("currency", ""))).upper(),
+                            str(ev_l.get("title", "")).strip(),
+                            str(ev_l.get("date", ""))[:16],
+                        )
+                        existing = merged.get(key)
+                        has_actual = bool(str(ev_l.get("actual", "") or "").strip())
+                        if existing is None or (has_actual and not str(existing.get("actual", "") or "").strip()):
+                            merged[key] = ev_l
         except Exception:
             pass
+    data = list(merged.values()) if merged else None
 
     if data:
         for raw_ev in data:
