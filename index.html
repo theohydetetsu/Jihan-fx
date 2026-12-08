@@ -274,8 +274,8 @@
             <div>
               <label for="selectTimeframe" class="block text-xs font-semibold text-gray-400 mb-1">TIME FRAME:</label>
               <select id="selectTimeframe" class="w-full bg-[#121216] border border-amber-500/35 rounded-lg px-3 py-2 text-sm text-white font-semibold focus:outline-none cursor-pointer">
-                <option value="15m">15m</option>
-                <option value="1h" selected>1h</option>
+                <option value="15m" selected>15m (Sniper)</option>
+                <option value="1h">1h</option>
                 <option value="1d">1d</option>
               </select>
             </div>
@@ -436,7 +436,7 @@
       matrixRows: [],
       finalMacroDb: {},
       selectedPair: "EUR/USD",
-      selectedTF: "1h",
+      selectedTF: "15m",
       chartCandles: [],
       chartMeta: null,
       hoverIdx: -1,
@@ -1103,37 +1103,63 @@
       const plotCandles = tfCandles.slice(-55);
       const liveHarga = plotCandles[plotCandles.length - 1].Close;
 
-      const atr = activeData.ATR || activeData.META.vol;
+      // Prefer M15 Sniper levels so user waits at the station BEFORE the H1 train leaves
+      const useM15 = state.selectedTF === "15m" && activeData.M15_EMA20;
+      const atr = (useM15 && activeData.M15_ATR) ? activeData.M15_ATR : (activeData.ATR || activeData.META.vol);
+      const refEma = useM15 ? activeData.M15_EMA20 : activeData.EMA20;
+      const refSwingLow = (useM15 && activeData.M15_SWING_LOW) ? activeData.M15_SWING_LOW : activeData.SWING_LOW;
+      const refSwingHigh = (useM15 && activeData.M15_SWING_HIGH) ? activeData.M15_SWING_HIGH : activeData.SWING_HIGH;
+      const refFvgType = (useM15 && activeData.M15_FVG_TYPE && activeData.M15_FVG_TYPE !== "NONE") ? activeData.M15_FVG_TYPE : activeData.FVG_TYPE;
+      const refFvgPrice = (useM15 && activeData.M15_FVG_TYPE && activeData.M15_FVG_TYPE !== "NONE") ? activeData.M15_FVG_PRICE : activeData.FVG_PRICE;
+
       const sig = activeMatrix.SIGNAL;
       const isBuy = sig.includes("BUY");
       const isSell = sig.includes("SELL");
-      const isTitanium = sig.includes("TITANIUM");
       const riskAmount = state.capital * (state.riskPct / 100);
       const dec = (activeData.TICKER.includes("JPY") || activeData.TICKER.includes("XAU")) ? 3 : 5;
 
       let entry = liveHarga, sl = liveHarga, tp1 = liveHarga, tp2 = liveHarga, tp3 = liveHarga;
       let color = "#9ca3af", glow = "transparent", fvgMsg = "Wait & See";
+      let stationBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-white/10 text-gray-300">WAIT &amp; SEE</span>`;
 
       if (isBuy) {
-        entry = activeData.FVG_TYPE === "BULLISH_FVG" ? activeData.FVG_PRICE : (isTitanium ? liveHarga : activeData.EMA20);
-        sl = Math.min(entry - atr * 1.5, activeData.SWING_LOW - atr * 0.2);
+        entry = refFvgType === "BULLISH_FVG" ? refFvgPrice : Math.min(liveHarga, refEma);
+        sl = Math.min(entry - atr * 1.5, refSwingLow - atr * 0.25);
         const dist = Math.abs(entry - sl);
         tp1 = entry + dist * 1.5;
         tp2 = entry + dist * 2.5;
         tp3 = entry + dist * 3.5;
         color = "#00ff88";
         glow = "rgba(0, 255, 136, 0.2)";
-        fvgMsg = activeData.FVG_TYPE === "BULLISH_FVG" ? "Bank Buy Limit (FVG)" : "Institutional Momentum";
+        fvgMsg = refFvgType === "BULLISH_FVG" ? "Sniper Buy Limit (FVG M15)" : "Stasiun Jemputan (EMA20 M15)";
+
+        const diff = liveHarga - entry;
+        if (Math.abs(diff) <= atr * 0.45) {
+          stationBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-500/25 text-[#00ff88] border border-emerald-400/50">🎯 DI STASIUN — SIAP ENTRY</span>`;
+        } else if (diff > atr * 1.6) {
+          stationBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/25 text-[#ff3366] border border-rose-400/50">⚠️ SUDAH JALAN — TUNGGU PULLBACK</span>`;
+        } else {
+          stationBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/25 text-amber-300 border border-amber-400/50">⏳ PASANG BUY LIMIT DI ${entry.toFixed(dec)}</span>`;
+        }
       } else if (isSell) {
-        entry = activeData.FVG_TYPE === "BEARISH_FVG" ? activeData.FVG_PRICE : (isTitanium ? liveHarga : activeData.EMA20);
-        sl = Math.max(entry + atr * 1.5, activeData.SWING_HIGH + atr * 0.2);
+        entry = refFvgType === "BEARISH_FVG" ? refFvgPrice : Math.max(liveHarga, refEma);
+        sl = Math.max(entry + atr * 1.5, refSwingHigh + atr * 0.25);
         const dist = Math.abs(sl - entry);
         tp1 = entry - dist * 1.5;
         tp2 = entry - dist * 2.5;
         tp3 = entry - dist * 3.5;
         color = "#ff3366";
         glow = "rgba(255, 51, 102, 0.2)";
-        fvgMsg = activeData.FVG_TYPE === "BEARISH_FVG" ? "Bank Sell Limit (FVG)" : "Institutional Momentum";
+        fvgMsg = refFvgType === "BEARISH_FVG" ? "Sniper Sell Limit (FVG M15)" : "Stasiun Jemputan (EMA20 M15)";
+
+        const diff = entry - liveHarga;
+        if (Math.abs(diff) <= atr * 0.45) {
+          stationBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/25 text-[#ff3366] border border-rose-400/50">🎯 DI STASIUN — SIAP ENTRY</span>`;
+        } else if (diff > atr * 1.6) {
+          stationBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-500/25 text-[#ff3366] border border-rose-400/50">⚠️ SUDAH JALAN — TUNGGU PULLBACK</span>`;
+        } else {
+          stationBadge = `<span class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-500/25 text-amber-300 border border-amber-400/50">⏳ PASANG SELL LIMIT DI ${entry.toFixed(dec)}</span>`;
+        }
       }
 
       const { mult, pipVal } = getPipMeta(activeData.TICKER, liveHarga);
@@ -1148,7 +1174,10 @@
       card.style.boxShadow = `0 0 18px ${glow}`;
       card.innerHTML = `
         <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
-          <h3 class="font-oswald text-2xl sm:text-3xl m-0" style="color:${color}; text-shadow: 0 0 10px ${color};">${sig}</h3>
+          <div class="flex flex-wrap items-center gap-2">
+            <h3 class="font-oswald text-2xl sm:text-3xl m-0" style="color:${color}; text-shadow: 0 0 10px ${color};">${sig}</h3>
+            ${stationBadge}
+          </div>
           <span class="bg-white/10 px-2.5 py-1 rounded text-xs text-white">📊 WIN-RATE: <strong class="text-[#d4af37] text-sm">${winRate}%</strong></span>
         </div>
         <div class="flex flex-wrap justify-between items-center gap-2 mb-3 pb-2.5 border-b border-white/10">
@@ -1450,6 +1479,12 @@
         if (r.ok) {
           const sync = await r.json();
           if (sync && Array.isArray(sync.pairs) && sync.pairs.length) {
+            const liveObj = await fetchLiveSpotRates().catch(() => ({ spots: {} }));
+            if (liveObj && liveObj.spots) {
+              sync.pairs.forEach(p => {
+                if (liveObj.spots[p.TICKER]) p.HARGA_SCAN = liveObj.spots[p.TICKER];
+              });
+            }
             applyCloudMarketSync(sync);
             btn.disabled = false;
             label.textContent = "IGNITE GOD-MODE SCAN";

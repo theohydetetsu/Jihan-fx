@@ -278,8 +278,24 @@ def fetch_pair_data(ticker, name, key):
             return None, None
 
         df_m15 = tk.history(period="5d", interval="15m").ffill()
+        if len(df_m15) < 25:
+            df_m15 = df_h1
         df_h4 = df_h1.resample("4h").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
         df_d1 = df_h1.resample("1d").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
+
+        # M15 Sniper Engine (4x faster than H1 for Limit Order Station)
+        m15_fvg_type, m15_fvg_price = detect_fvg(df_m15)
+        m15_ema20 = float(df_m15["Close"].ewm(span=20, adjust=False).mean().iloc[-1])
+        m15_tr = np.maximum(
+            df_m15["High"] - df_m15["Low"],
+            np.maximum(np.abs(df_m15["High"] - df_m15["Close"].shift()), np.abs(df_m15["Low"] - df_m15["Close"].shift())),
+        )
+        m15_atr = float(pd.Series(m15_tr, index=df_m15.index).rolling(14).mean().iloc[-1])
+        if math.isnan(m15_atr) or m15_atr <= 0:
+            m15_atr = float((df_m15["High"] - df_m15["Low"]).iloc[-1])
+        m15_swing_high = float(df_m15["High"].rolling(20).max().iloc[-2])
+        m15_swing_low = float(df_m15["Low"].rolling(20).min().iloc[-2])
+        m15_close = float(df_m15["Close"].iloc[-1])
 
         fvg_type, fvg_price = detect_fvg(df_h1)
         avg_vol = df_h1["Volume"].rolling(20).mean().iloc[-1]
@@ -380,8 +396,14 @@ def fetch_pair_data(ticker, name, key):
             "KEY": key,
             "TICKER": ticker,
             "NAMA": name,
-            "HARGA_SCAN": round(float(last["Close"]), 5),
+            "HARGA_SCAN": round(m15_close, 5),
             "EMA20": round(float(last["EMA20"]), 5),
+            "M15_EMA20": round(m15_ema20, 5),
+            "M15_ATR": round(m15_atr, 5),
+            "M15_SWING_HIGH": round(m15_swing_high, 5),
+            "M15_SWING_LOW": round(m15_swing_low, 5),
+            "M15_FVG_TYPE": m15_fvg_type,
+            "M15_FVG_PRICE": round(float(m15_fvg_price), 5),
             "EMA50": round(float(last["EMA50"]), 5),
             "VWAP": round(vwap, 5),
             "CMF": round(cmf, 2),
