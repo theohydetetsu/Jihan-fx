@@ -144,14 +144,14 @@
               <input id="chkAutoSync" type="checkbox" checked class="accent-emerald-400 w-4 h-4 rounded cursor-pointer" />
               <span>⚡ AUTO LIVE SYNC</span>
             </label>
-            <span id="syncCountdown" class="text-[10px] font-mono text-emerald-300 font-bold">ON (30s)</span>
+            <span id="syncCountdown" class="text-[10px] font-mono text-emerald-300 font-bold">ON (5m 00s)</span>
           </div>
           <div class="flex items-center justify-between gap-2 text-[11px] text-gray-400">
             <label for="selectSyncInterval">Interval:</label>
             <select id="selectSyncInterval" class="bg-[#161b19] border border-emerald-500/30 rounded px-2 py-1 text-xs text-white focus:outline-none cursor-pointer">
-              <option value="15">15 detik</option>
-              <option value="30" selected>30 detik</option>
-              <option value="60">60 detik</option>
+              <option value="30">30 detik</option>
+              <option value="60">1 menit</option>
+              <option value="300" selected>5 menit</option>
             </select>
           </div>
         </div>
@@ -439,8 +439,8 @@
       chartMeta: null,
       hoverIdx: -1,
       autoSyncEnabled: true,
-      autoSyncInterval: 30,
-      autoSyncRemaining: 30,
+      autoSyncInterval: 300,
+      autoSyncRemaining: 300,
       autoSyncTimerId: null,
       firebaseReady: false,
       firebaseStatus: "CONNECTING",
@@ -1533,7 +1533,9 @@
           state.autoSyncRemaining = state.autoSyncInterval;
           runScan();
         }
-        badge.textContent = `ON (${state.autoSyncRemaining}s)`;
+        const m = Math.floor(state.autoSyncRemaining / 60);
+        const sec = String(state.autoSyncRemaining % 60).padStart(2, "0");
+        badge.textContent = m > 0 ? `ON (${m}m ${sec}s)` : `ON (${sec}s)`;
       }, 1000);
     }
 
