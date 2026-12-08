@@ -157,7 +157,7 @@ def fetch_tradingview_calendar():
 
     for k in impact:
         impact[k] = max(-60, min(60, impact[k]))
-    return impact, events_log[-30:], "TV_OK"
+    return impact, events_log[-100:], "TV_OK"
 
 
 def fetch_live_calendar():
@@ -238,7 +238,7 @@ def fetch_live_calendar():
         for k in impact:
             impact[k] = max(-60, min(60, impact[k]))
 
-    return impact, events_log[-30:], api_status
+    return impact, events_log[-100:], api_status
 
 
 def detect_fvg(df):

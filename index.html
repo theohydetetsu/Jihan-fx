@@ -426,6 +426,8 @@
       riskPct: 1.0,
       pairFilter: "ALL",
       calImpact: { USD: 0, EUR: 0, GBP: 0, JPY: 0, AUD: 0, CAD: 0, CHF: 0, NZD: 0 },
+      cloudCalImpact: { USD: 0, EUR: 0, GBP: 0, JPY: 0, AUD: 0, CAD: 0, CHF: 0, NZD: 0 },
+      monthlyHist: {},
       dxy: { price: 0, chgPct: 0, trend: "NEUTRAL" },
       apiStatus: "STANDBY",
       dataFeedSource: "LOCAL ENGINE",
@@ -868,6 +870,7 @@
       selectPair.value = state.selectedPair;
 
       renderCalendarEvents();
+      renderMonthlyComparison();
       renderTacticalExecution();
       renderPositions();
     }
@@ -918,14 +921,18 @@
     }
 
     function applyManualActualsToScores() {
-      const impact = { USD: 0, EUR: 0, GBP: 0, JPY: 0, AUD: 0, CAD: 0, CHF: 0, NZD: 0 };
+      const impact = { ...state.cloudCalImpact };
       state.calendarEvents.forEach(ev => {
         const key = getEventKey(ev);
-        const effActual = (state.manualActuals[key] && state.manualActuals[key].actual) ? state.manualActuals[key].actual : ev.actual;
-        const pts = computeEventPoints(ev, effActual);
+        const hasManual = Boolean(state.manualActuals[key] && state.manualActuals[key].actual);
+        const effActual = hasManual ? state.manualActuals[key].actual : ev.actual;
+        const basePts = typeof ev.points === "number" ? ev.points : computeEventPoints(ev, ev.actual);
+        const newPts = hasManual ? computeEventPoints(ev, effActual) : basePts;
         ev._effActual = effActual || "-";
-        ev._effPoints = pts;
-        if (ev.currency in impact) impact[ev.currency] += pts;
+        ev._effPoints = newPts;
+        if (hasManual && (ev.currency in impact)) {
+          impact[ev.currency] = (impact[ev.currency] || 0) + (newPts - basePts);
+        }
       });
       for (const k of Object.keys(impact)) impact[k] = Math.max(-60, Math.min(60, impact[k]));
       state.calImpact = impact;
@@ -951,6 +958,57 @@
         fbDb.ref(`jgfx_v13/monthly_history/${mKey}/totalMacro`).set(totalMacro).catch(() => {});
       }
       showToast("💾 Actual & Live Score diperbarui!", "success");
+    }
+
+    function renderMonthlyComparison() {
+      const tbody = document.getElementById("monthlyCompareBody");
+      if (!tbody) return;
+      const hist = { ...(state.monthlyHist || {}) };
+      const activeKey = getMonthKeyWIB();
+      if (Object.keys(state.finalMacroDb).length) {
+        hist[activeKey] = { ...(hist[activeKey] || {}), totalMacro: { ...state.finalMacroDb } };
+      }
+      const months = Object.keys(hist).sort().reverse().slice(0, 2);
+      if (!months.length) return;
+      const currs = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"];
+      const bulanIndo = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+      const fmtMonth = ym => {
+        const parts = ym.split("-");
+        if (parts.length !== 2) return ym;
+        const mIdx = parseInt(parts[1], 10) - 1;
+        return `${bulanIndo[mIdx] || parts[1]} ${parts[0]}`;
+      };
+
+      let rowsHtml = months.map((m, idx) => {
+        const tm = (hist[m] || {}).totalMacro || {};
+        const tag = idx === 0 ? `<span class="text-[9px] ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">AKTIF</span>` : `<span class="text-[9px] ml-1 px-1.5 py-0.5 rounded bg-white/10 text-gray-400">LALU</span>`;
+        return `<tr class="hover:bg-white/5"><td class="py-2 px-3 font-semibold text-white whitespace-nowrap">${fmtMonth(m)} ${tag}</td>${
+          currs.map(c => {
+            const n = Number(tm[c]) || 0;
+            const cls = n > 15 ? "text-[#00ff88]" : (n < -15 ? "text-[#ff3366]" : "text-amber-300");
+            return `<td class="py-2 px-2 font-mono font-bold ${cls}">${n >= 0 ? "+" + n : n}</td>`;
+          }).join("")
+        }</tr>`;
+      }).join("");
+
+      if (months.length === 2) {
+        const currTM = (hist[months[0]] || {}).totalMacro || {};
+        const prevTM = (hist[months[1]] || {}).totalMacro || {};
+        rowsHtml += `<tr class="bg-amber-500/10 border-t border-amber-500/30"><td class="py-2 px-3 font-oswald text-amber-300 whitespace-nowrap">Δ SUMMARY (MOM)</td>${
+          currs.map(c => {
+            const d = (Number(currTM[c]) || 0) - (Number(prevTM[c]) || 0);
+            const cls = d > 0 ? "text-[#00ff88]" : (d < 0 ? "text-[#ff3366]" : "text-gray-400");
+            const arrow = d > 0 ? "▲" : (d < 0 ? "▼" : "•");
+            return `<td class="py-2 px-2 font-mono font-bold ${cls}">${d > 0 ? "+" + d : d} ${arrow}</td>`;
+          }).join("")
+        }</tr>`;
+      } else {
+        const tm = (hist[months[0]] || {}).totalMacro || {};
+        const sorted = currs.slice().sort((a, b) => (Number(tm[b]) || 0) - (Number(tm[a]) || 0));
+        const top = sorted[0], bot = sorted[sorted.length - 1];
+        rowsHtml += `<tr class="bg-amber-500/10 border-t border-amber-500/30"><td colspan="9" class="py-2 px-3 text-[11px] text-amber-200">📊 <strong>Summary Saat Ini:</strong> Terkuat <strong class="text-[#00ff88]">${top} (${(Number(tm[top]) || 0) >= 0 ? "+" : ""}${Number(tm[top]) || 0})</strong> vs Terlemah <strong class="text-[#ff3366]">${bot} (${(Number(tm[bot]) || 0) >= 0 ? "+" : ""}${Number(tm[bot]) || 0})</strong> • Selisih MoM otomatis muncul saat bulan berikutnya tiba.</td></tr>`;
+      }
+      tbody.innerHTML = rowsHtml;
     }
 
     function renderCalendarEvents() {
@@ -1327,7 +1385,10 @@
 
     function applyCloudMarketSync(sync) {
       state.hasRealCloudSync = true;
-      if (sync.calImpact) state.calImpact = sync.calImpact;
+      if (sync.calImpact) {
+        state.cloudCalImpact = { ...sync.calImpact };
+        state.calImpact = { ...sync.calImpact };
+      }
       if (Array.isArray(sync.calendarEvents)) state.calendarEvents = sync.calendarEvents;
       if (sync.dxy) state.dxy = sync.dxy;
       if (sync.baseRates) {
@@ -1459,51 +1520,8 @@
         });
 
         fbDb.ref("jgfx_v13/monthly_history").on("value", snap => {
-          const hist = snap.val();
-          const tbody = document.getElementById("monthlyCompareBody");
-          if (!tbody || !hist) return;
-          const months = Object.keys(hist).sort().reverse().slice(0, 2);
-          if (!months.length) return;
-          const currs = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "NZD"];
-          const bulanIndo = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
-          const fmtMonth = ym => {
-            const parts = ym.split("-");
-            if (parts.length !== 2) return ym;
-            const mIdx = parseInt(parts[1], 10) - 1;
-            return `${bulanIndo[mIdx] || parts[1]} ${parts[0]}`;
-          };
-
-          let rowsHtml = months.map((m, idx) => {
-            const tm = (hist[m] || {}).totalMacro || {};
-            const tag = idx === 0 ? `<span class="text-[9px] ml-1 px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">AKTIF</span>` : `<span class="text-[9px] ml-1 px-1.5 py-0.5 rounded bg-white/10 text-gray-400">LALU</span>`;
-            return `<tr class="hover:bg-white/5"><td class="py-2 px-3 font-semibold text-white whitespace-nowrap">${fmtMonth(m)} ${tag}</td>${
-              currs.map(c => {
-                const n = Number(tm[c]) || 0;
-                const cls = n > 15 ? "text-[#00ff88]" : (n < -15 ? "text-[#ff3366]" : "text-amber-300");
-                return `<td class="py-2 px-2 font-mono font-bold ${cls}">${n >= 0 ? "+" + n : n}</td>`;
-              }).join("")
-            }</tr>`;
-          }).join("");
-
-          if (months.length === 2) {
-            const currTM = (hist[months[0]] || {}).totalMacro || {};
-            const prevTM = (hist[months[1]] || {}).totalMacro || {};
-            rowsHtml += `<tr class="bg-amber-500/10 border-t border-amber-500/30"><td class="py-2 px-3 font-oswald text-amber-300 whitespace-nowrap">Δ SUMMARY (MOM)</td>${
-              currs.map(c => {
-                const d = (Number(currTM[c]) || 0) - (Number(prevTM[c]) || 0);
-                const cls = d > 0 ? "text-[#00ff88]" : (d < 0 ? "text-[#ff3366]" : "text-gray-400");
-                const arrow = d > 0 ? "▲" : (d < 0 ? "▼" : "•");
-                return `<td class="py-2 px-2 font-mono font-bold ${cls}">${d > 0 ? "+" + d : d} ${arrow}</td>`;
-              }).join("")
-            }</tr>`;
-          } else {
-            const tm = (hist[months[0]] || {}).totalMacro || {};
-            const sorted = currs.slice().sort((a, b) => (Number(tm[b]) || 0) - (Number(tm[a]) || 0));
-            const top = sorted[0], bot = sorted[sorted.length - 1];
-            rowsHtml += `<tr class="bg-amber-500/10 border-t border-amber-500/30"><td colspan="9" class="py-2 px-3 text-[11px] text-amber-200">📊 <strong>Summary Saat Ini:</strong> Terkuat <strong class="text-[#00ff88]">${top} (${(Number(tm[top]) || 0) >= 0 ? "+" : ""}${Number(tm[top]) || 0})</strong> vs Terlemah <strong class="text-[#ff3366]">${bot} (${(Number(tm[bot]) || 0) >= 0 ? "+" : ""}${Number(tm[bot]) || 0})</strong> • Selisih MoM otomatis muncul saat bulan berikutnya tiba.</td></tr>`;
-          }
-
-          tbody.innerHTML = rowsHtml;
+          state.monthlyHist = snap.val() || {};
+          renderMonthlyComparison();
         });
 
         fbDb.ref("jgfx_v13/market_sync").on("value", snap => {
