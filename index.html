@@ -970,19 +970,30 @@
         const ptColor = pts > 0 ? "text-[#00ff88]" : (pts < 0 ? "text-[#ff3366]" : "text-gray-400");
         const dt = formatFFDateWIB(ev.date);
         const isEditing = state.editingEventKey === key;
+        const isReleased = effActual !== "-" && effActual !== "";
+        const rowBg = !isReleased
+          ? "hover:bg-white/5 opacity-80"
+          : (pts > 0
+              ? "bg-emerald-500/10 border-l-4 border-l-[#00ff88] hover:bg-emerald-500/15"
+              : (pts < 0
+                  ? "bg-rose-500/10 border-l-4 border-l-[#ff3366] hover:bg-rose-500/15"
+                  : "bg-amber-500/10 border-l-4 border-l-[#d4af37] hover:bg-amber-500/15"));
+        const relBadge = isReleased
+          ? `<span class="inline-block ml-1.5 px-1 py-0.2 rounded text-[9px] font-bold ${pts > 0 ? "bg-emerald-500/20 text-[#00ff88]" : (pts < 0 ? "bg-rose-500/20 text-[#ff3366]" : "bg-amber-500/20 text-amber-300")}">✓ RELEASED</span>`
+          : "";
 
         const actualCell = isEditing
           ? `<div class="flex items-center gap-1">
                <input type="text" id="editActInput_${key}" value="${effActual === "-" ? "" : effActual}" placeholder="mis. -6K" class="w-16 bg-black border border-amber-400 rounded px-1.5 py-0.5 text-xs text-white focus:outline-none" />
                <button type="button" data-save-act="${key}" class="save-act-btn px-1.5 py-0.5 rounded bg-emerald-500 text-black font-bold text-[10px] cursor-pointer">✓</button>
              </div>`
-          : `<button type="button" data-edit-act="${key}" class="edit-act-btn text-left font-mono px-1.5 py-0.5 rounded border border-white/10 hover:border-amber-400/60 text-white cursor-pointer">${effActual} <span class="text-[9px] text-amber-300">✏️</span></button>`;
+          : `<button type="button" data-edit-act="${key}" class="edit-act-btn text-left font-mono px-1.5 py-0.5 rounded border ${isReleased ? "border-white/25 bg-black/40" : "border-white/10"} hover:border-amber-400/60 text-white cursor-pointer">${effActual} <span class="text-[9px] text-amber-300">✏️</span></button>`;
 
         return `
-          <tr class="hover:bg-white/5">
+          <tr class="${rowBg} transition-colors">
             <td class="py-2 px-3 font-bold text-amber-300">${ev.currency}</td>
             <td class="py-2 px-3 text-gray-200">
-              <div class="font-medium">${ev.title}</div>
+              <div class="font-medium">${ev.title}${relBadge}</div>
               <div class="text-[10px] text-amber-300/80 font-mono leading-tight mt-0.5">${dt.dateLine}</div>
               <div class="text-[10px] text-gray-400 font-mono leading-tight">${dt.timeLine}</div>
             </td>
