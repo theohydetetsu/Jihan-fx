@@ -15,7 +15,7 @@ CENTRAL_BANK_RATES = {
     "GBP": {"rate": 4.00, "bank": "BoE"},
     "JPY": {"rate": 1.25, "bank": "BoJ"},
     "AUD": {"rate": 4.85, "bank": "RBA"},
-    "CAD": {"rate": 2.50, "bank": "BoC"},
+    "CAD": {"rate": 2.75, "bank": "BoC"},
     "CHF": {"rate": 0.00, "bank": "SNB"},
     "NZD": {"rate": 2.75, "bank": "RBNZ"},
 }
@@ -161,12 +161,58 @@ def fetch_tradingview_calendar():
 
 
 def fetch_live_calendar():
+    tv_res = None
     try:
         tv_res = fetch_tradingview_calendar()
-        if tv_res:
-            return tv_res
     except Exception as exc:
         print(f"TradingView calendar fallback: {exc}")
+
+    if tv_res:
+        impact_tv, events_tv, status_tv = tv_res
+        now_utc = datetime.now(pytz.UTC)
+        has_missing_past = False
+        for ev in events_tv:
+            if ev.get("actual") == "-" and ev.get("date"):
+                try:
+                    ev_dt = pd.to_datetime(ev["date"], utc=True)
+                    if (now_utc - ev_dt).total_seconds() > 180:
+                        has_missing_past = True
+                        break
+                except Exception:
+                    pass
+        if not has_missing_past:
+            return tv_res
+        # Enrich missing past actuals from FF JSON if available
+        try:
+            ff_urls = [
+                f"https://nfs.faireconomy.media/ff_calendar_thisweek.json?t={int(now_utc.timestamp())}",
+            ]
+            for u in ff_urls:
+                r = requests.get(u, headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+                if r.status_code == 200 and isinstance(r.json(), list):
+                    ff_map = {}
+                    for item in r.json():
+                        ev_l = {str(k).lower(): v for k, v in item.items()}
+                        c = str(ev_l.get("country", ev_l.get("currency", ""))).upper()
+                        t = str(ev_l.get("title", "")).strip().lower()
+                        a_raw = str(ev_l.get("actual", "") or "").strip()
+                        if c and t and a_raw:
+                            ff_map[(c, t)] = a_raw
+                    for ev in events_tv:
+                        if ev.get("actual") == "-":
+                            match_a = ff_map.get((ev["currency"], ev["title"].lower()))
+                            if match_a:
+                                ev["actual"] = match_a
+                                a_num = parse_number(match_a)
+                                f_num = parse_number(ev.get("forecast"))
+                                if a_num is not None and f_num is not None:
+                                    is_inv = any(kw in ev["title"].lower() for kw in ["unemployment", "jobless", "claims", "deficit"])
+                                    pts = (10 if a_num < f_num else (-10 if a_num > f_num else 0)) if is_inv else (10 if a_num > f_num else (-10 if a_num < f_num else 0))
+                                    ev["points"] = pts
+                                    impact_tv[ev["currency"]] = max(-60, min(60, impact_tv.get(ev["currency"], 0) + pts))
+        except Exception:
+            pass
+        return impact_tv, events_tv, status_tv
 
     impact = {k: 0 for k in CENTRAL_BANK_RATES.keys()}
     events_log = []
@@ -297,6 +343,25 @@ def fetch_pair_data(ticker, name, key):
         m15_swing_low = float(df_m15["Low"].rolling(20).min().iloc[-2])
         m15_close = float(df_m15["Close"].iloc[-1])
 
+        m15_delta = df_m15["Close"].diff()
+        m15_gain = m15_delta.where(m15_delta > 0, 0).rolling(14).mean()
+        m15_loss = (-m15_delta.where(m15_delta < 0, 0)).rolling(14).mean()
+        m15_rsi_s = 100 - (100 / (1 + m15_gain / (m15_loss + 1e-10)))
+        m15_rsi = float(m15_rsi_s.iloc[-1]) if not pd.isna(m15_rsi_s.iloc[-1]) else 50.0
+
+        m15_low14 = df_m15["Low"].rolling(14).min()
+        m15_high14 = df_m15["High"].rolling(14).max()
+        stoch_s = 100 * (df_m15["Close"] - m15_low14) / ((m15_high14 - m15_low14) + 1e-10)
+        stoch_k = float(stoch_s.rolling(3).mean().iloc[-1]) if not pd.isna(stoch_s.rolling(3).mean().iloc[-1]) else 50.0
+
+        m15_bb_mid = df_m15["Close"].rolling(20).mean()
+        m15_bb_std = df_m15["Close"].rolling(20).std()
+        m15_bb_up = m15_bb_mid + (2 * m15_bb_std)
+        m15_bb_low = m15_bb_mid - (2 * m15_bb_std)
+        m15_bb_span = float((m15_bb_up - m15_bb_low).iloc[-1])
+        m15_bb_pos = float((m15_close - m15_bb_low.iloc[-1]) / m15_bb_span) if m15_bb_span > 0 else 0.5
+        dist_ema_atr = float((m15_close - m15_ema20) / m15_atr) if m15_atr > 0 else 0.0
+
         fvg_type, fvg_price = detect_fvg(df_h1)
         avg_vol = df_h1["Volume"].rolling(20).mean().iloc[-1]
         curr_vol = df_h1["Volume"].iloc[-1]
@@ -383,6 +448,9 @@ def fetch_pair_data(ticker, name, key):
         elif vol_spike and tech_score < 0:
             tech_score -= 15
 
+        h1_bb_span = float(last["BB_UP"] - last["BB_LOW"])
+        bb_pos = float((last["Close"] - last["BB_LOW"]) / h1_bb_span) if h1_bb_span > 0 else 0.5
+
         if last["ADX"] > 25:
             tech_score = int(tech_score * 1.3)
             regime = "📈 TRENDING"
@@ -391,6 +459,14 @@ def fetch_pair_data(ticker, name, key):
             regime = "⚠️ CHOPPY"
         else:
             regime = "⚡ VOLATILE" if (last["BB_UP"] - last["BB_LOW"]) > (last["ATR"] * 4) else "🔄 NEUTRAL"
+
+        # Anti-Pucuk / Anti-Lembah Exhaustion Penalty
+        if tech_score > 0 and (m15_rsi >= 70 or last["RSI"] >= 70 or m15_bb_pos >= 0.92 or dist_ema_atr >= 1.6):
+            penalty = 35 if (m15_rsi >= 75 or dist_ema_atr >= 2.2) else 25
+            tech_score -= penalty
+        elif tech_score < 0 and (m15_rsi <= 30 or last["RSI"] <= 30 or m15_bb_pos <= 0.08 or dist_ema_atr <= -1.6):
+            penalty = 35 if (m15_rsi <= 25 or dist_ema_atr <= -2.2) else 25
+            tech_score += penalty
 
         summary = {
             "KEY": key,
@@ -410,6 +486,11 @@ def fetch_pair_data(ticker, name, key):
             "RVOL": round(rvol, 2),
             "VOL_SPIKE": vol_spike,
             "RSI": round(float(last["RSI"]), 2),
+            "M15_RSI": round(m15_rsi, 2),
+            "STOCH_K": round(stoch_k, 2),
+            "BB_POS": round(bb_pos, 3),
+            "M15_BB_POS": round(m15_bb_pos, 3),
+            "DIST_EMA_ATR": round(dist_ema_atr, 2),
             "ADX": round(float(last["ADX"]), 2),
             "REGIME": regime,
             "ATR": round(float(last["ATR"]), 5),
