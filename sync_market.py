@@ -80,6 +80,26 @@ def fetch_dxy():
     return dxy
 
 
+def fetch_us10y():
+    us10y = {"price": 0.0, "chgPct": 0.0, "trend": "NEUTRAL"}
+    try:
+        tk = yf.Ticker("^TNX")
+        df_d = tk.history(period="2mo", interval="1d").ffill()
+        if len(df_d) >= 20:
+            ema20 = float(df_d["Close"].ewm(span=20, adjust=False).mean().iloc[-1])
+            prev_c = float(df_d["Close"].iloc[-2])
+            last_c = float(df_d["Close"].iloc[-1])
+            chg = ((last_c - prev_c) / prev_c) * 100 if prev_c else 0.0
+            us10y = {
+                "price": round(last_c, 2),
+                "chgPct": round(chg, 2),
+                "trend": "BULLISH" if last_c > ema20 else "BEARISH",
+            }
+    except Exception:
+        pass
+    return us10y
+
+
 def fmt_tv_val(val, scale="", unit=""):
     if val is None or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
         return "-"
@@ -362,6 +382,59 @@ def fetch_pair_data(ticker, name, key):
         m15_bb_pos = float((m15_close - m15_bb_low.iloc[-1]) / m15_bb_span) if m15_bb_span > 0 else 0.5
         dist_ema_atr = float((m15_close - m15_ema20) / m15_atr) if m15_atr > 0 else 0.0
 
+        # Asian Session Range (05:00-14:00 WIB = 22:00-07:00 UTC) & Liquidity Sweep
+        asian_high = float(m15_swing_high)
+        asian_low = float(m15_swing_low)
+        sweep = "NONE"
+        try:
+            idx_utc = df_m15.index.tz_convert("UTC") if df_m15.index.tzinfo else df_m15.index.tz_localize("UTC")
+            asian_mask = (idx_utc.hour >= 22) | (idx_utc.hour < 7)
+            df_asian = df_m15[asian_mask].tail(36)
+            if len(df_asian) >= 4:
+                asian_high = float(df_asian["High"].max())
+                asian_low = float(df_asian["Low"].min())
+                recent3 = df_m15.tail(3)
+                if (recent3["Low"].min() < asian_low) and (m15_close > asian_low):
+                    sweep = "BULL_SWEEP"
+                elif (recent3["High"].max() > asian_high) and (m15_close < asian_high):
+                    sweep = "BEAR_SWEEP"
+        except Exception:
+            pass
+
+        # Market Structure (BOS / CHoCH) & Order Block (OB) on M15
+        struct_tag = "RANGE"
+        ob_price = m15_ema20
+        try:
+            m15_ema50 = float(df_m15["Close"].ewm(span=50, adjust=False).mean().iloc[-1])
+            prev_sh = float(df_m15["High"].iloc[-22:-3].max())
+            prev_sl = float(df_m15["Low"].iloc[-22:-3].min())
+            if m15_close > prev_sh:
+                struct_tag = "CHOCH_BULL" if m15_close < m15_ema50 or last["EMA20"] < last["EMA50"] else "BOS_BULL"
+                bull_obs = df_m15.iloc[-12:-1][df_m15.iloc[-12:-1]["Close"] < df_m15.iloc[-12:-1]["Open"]]
+                if len(bull_obs):
+                    ob_price = float((bull_obs.iloc[-1]["Open"] + bull_obs.iloc[-1]["Low"]) / 2.0)
+            elif m15_close < prev_sl:
+                struct_tag = "CHOCH_BEAR" if m15_close > m15_ema50 or last["EMA20"] > last["EMA50"] else "BOS_BEAR"
+                bear_obs = df_m15.iloc[-12:-1][df_m15.iloc[-12:-1]["Close"] > df_m15.iloc[-12:-1]["Open"]]
+                if len(bear_obs):
+                    ob_price = float((bear_obs.iloc[-1]["Open"] + bear_obs.iloc[-1]["High"]) / 2.0)
+        except Exception:
+            pass
+
+        # Shock Candle Guard (> 2.5x M15 ATR in last 2 candles)
+        shock_candle = False
+        shock_mid = m15_close
+        try:
+            last2 = df_m15.tail(2)
+            ranges = (last2["High"] - last2["Low"]).values
+            if len(ranges) and m15_atr > 0 and max(ranges) > (m15_atr * 2.5):
+                shock_candle = True
+                idx_max = int(np.argmax(ranges))
+                c_shock = last2.iloc[idx_max]
+                shock_mid = float((c_shock["High"] + c_shock["Low"]) / 2.0)
+        except Exception:
+            pass
+
         fvg_type, fvg_price = detect_fvg(df_h1)
         avg_vol = df_h1["Volume"].rolling(20).mean().iloc[-1]
         curr_vol = df_h1["Volume"].iloc[-1]
@@ -491,6 +564,13 @@ def fetch_pair_data(ticker, name, key):
             "BB_POS": round(bb_pos, 3),
             "M15_BB_POS": round(m15_bb_pos, 3),
             "DIST_EMA_ATR": round(dist_ema_atr, 2),
+            "ASIAN_HIGH": round(asian_high, 5),
+            "ASIAN_LOW": round(asian_low, 5),
+            "SWEEP": sweep,
+            "SHOCK_CANDLE": shock_candle,
+            "SHOCK_MID": round(shock_mid, 5),
+            "STRUCT": struct_tag,
+            "OB_PRICE": round(ob_price, 5),
             "ADX": round(float(last["ADX"]), 2),
             "REGIME": regime,
             "ATR": round(float(last["ATR"]), 5),
@@ -515,6 +595,7 @@ def fetch_pair_data(ticker, name, key):
 def main():
     cal_impact, events_log, api_status = fetch_live_calendar()
     dxy = fetch_dxy()
+    us10y = fetch_us10y()
     pairs_summary = []
     candles_map = {}
 
@@ -535,6 +616,7 @@ def main():
         "apiStatus": api_status,
         "dataFeedSource": "YFINANCE REAL",
         "dxy": dxy,
+        "us10y": us10y,
         "baseRates": {k: {"rate": v["rate"], "bank": v["bank"], "baseScore": round((v["rate"] - 2.50) * 15)} for k, v in CENTRAL_BANK_RATES.items()},
         "calImpact": cal_impact,
         "calendarEvents": events_log,
