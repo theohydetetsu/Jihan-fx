@@ -27,6 +27,7 @@ ROSTER = [
     ("AUDUSD=X", "AUD/USD", "AUDUSD"),
     ("USDCAD=X", "USD/CAD", "USDCAD"),
     ("USDCHF=X", "USD/CHF", "USDCHF"),
+    ("NZDUSD=X", "NZD/USD", "NZDUSD"),
     ("XAUUSD=X", "GOLD (XAU)", "XAUUSD"),
 ]
 
