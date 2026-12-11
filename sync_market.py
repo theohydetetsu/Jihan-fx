@@ -349,6 +349,28 @@ def fetch_pair_data(ticker, name, key):
         df_h4 = df_h1.resample("4h").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
         df_d1 = df_h1.resample("1d").agg({"Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum"}).dropna()
 
+        # Higher-Timeframe D1 & W1 RSI (prevents selling into weekly oversold or buying weekly overbought)
+        d1_rsi, w1_rsi = 50.0, 50.0
+        try:
+            df_1y = tk.history(period="1y", interval="1d").ffill()
+            if len(df_1y) >= 20:
+                d1_d = df_1y["Close"].diff()
+                d1_g = d1_d.where(d1_d > 0, 0).rolling(14).mean()
+                d1_l = (-d1_d.where(d1_d < 0, 0)).rolling(14).mean()
+                d1_r = 100 - (100 / (1 + d1_g / (d1_l + 1e-10)))
+                if not pd.isna(d1_r.iloc[-1]):
+                    d1_rsi = float(d1_r.iloc[-1])
+                df_w1 = df_1y["Close"].resample("W").last().dropna()
+                if len(df_w1) >= 16:
+                    w1_d = df_w1.diff()
+                    w1_g = w1_d.where(w1_d > 0, 0).rolling(14).mean()
+                    w1_l = (-w1_d.where(w1_d < 0, 0)).rolling(14).mean()
+                    w1_r = 100 - (100 / (1 + w1_g / (w1_l + 1e-10)))
+                    if not pd.isna(w1_r.iloc[-1]):
+                        w1_rsi = float(w1_r.iloc[-1])
+        except Exception:
+            pass
+
         # M15 Sniper Engine (4x faster than H1 for Limit Order Station)
         m15_fvg_type, m15_fvg_price = detect_fvg(df_m15)
         m15_ema20 = float(df_m15["Close"].ewm(span=20, adjust=False).mean().iloc[-1])
@@ -533,12 +555,12 @@ def fetch_pair_data(ticker, name, key):
         else:
             regime = "⚡ VOLATILE" if (last["BB_UP"] - last["BB_LOW"]) > (last["ATR"] * 4) else "🔄 NEUTRAL"
 
-        # Anti-Pucuk / Anti-Lembah Exhaustion Penalty
-        if tech_score > 0 and (m15_rsi >= 70 or last["RSI"] >= 70 or m15_bb_pos >= 0.92 or dist_ema_atr >= 1.6):
-            penalty = 35 if (m15_rsi >= 75 or dist_ema_atr >= 2.2) else 25
+        # Anti-Pucuk / Anti-Lembah Exhaustion Penalty (M15/H1 + D1/W1 Macro Guard)
+        if tech_score > 0 and (m15_rsi >= 70 or last["RSI"] >= 70 or d1_rsi >= 72 or w1_rsi >= 75 or m15_bb_pos >= 0.92 or dist_ema_atr >= 1.6):
+            penalty = 35 if (m15_rsi >= 75 or w1_rsi >= 75 or dist_ema_atr >= 2.2) else 25
             tech_score -= penalty
-        elif tech_score < 0 and (m15_rsi <= 30 or last["RSI"] <= 30 or m15_bb_pos <= 0.08 or dist_ema_atr <= -1.6):
-            penalty = 35 if (m15_rsi <= 25 or dist_ema_atr <= -2.2) else 25
+        elif tech_score < 0 and (m15_rsi <= 30 or last["RSI"] <= 30 or d1_rsi <= 28 or w1_rsi <= 25 or m15_bb_pos <= 0.08 or dist_ema_atr <= -1.6):
+            penalty = 35 if (m15_rsi <= 25 or w1_rsi <= 25 or dist_ema_atr <= -2.2) else 25
             tech_score += penalty
 
         summary = {
@@ -560,6 +582,8 @@ def fetch_pair_data(ticker, name, key):
             "VOL_SPIKE": vol_spike,
             "RSI": round(float(last["RSI"]), 2),
             "M15_RSI": round(m15_rsi, 2),
+            "D1_RSI": round(d1_rsi, 2),
+            "W1_RSI": round(w1_rsi, 2),
             "STOCH_K": round(stoch_k, 2),
             "BB_POS": round(bb_pos, 3),
             "M15_BB_POS": round(m15_bb_pos, 3),
